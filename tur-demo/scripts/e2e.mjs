@@ -62,9 +62,9 @@ await host.waitForSelector(".chip.on:text('3')");
 await shot(host, "lobby-host");
 await shot(phone, "lobby-phone");
 
-// Büyüteç görseli tur 1 boyunca herhangi bir anda görünürse yakala
+// Büyüteç görseli maç boyunca herhangi bir anda görünürse yakala
 const peekWatch = (async () => {
-  while (!seen.peek && !(await host.$(".game.phase-turEnd"))) {
+  while (!seen.peek && !(await host.$(".game.phase-matchEnd"))) {
     if (await host.$(".peek")) {
       seen.peek = true;
       await shot(host, "joker-zoom");
@@ -116,8 +116,10 @@ for (let tur = 1; tur <= 5; tur++) {
     await phone.getByRole("textbox", { name: "Tahmin" }).press("Enter");
     if (tur === 1 && round === 1) {
       await phone.waitForSelector(".msg.own .temp", { timeout: 5000 });
-      await host.getByRole("button", { name: /Büyüteç/ }).click();
-      if (!REAL) await host.waitForSelector(".peek", { timeout: 15000 });
+      if (!REAL) {
+        await host.getByRole("button", { name: /Büyüteç/ }).click();
+        await host.waitForSelector(".peek", { timeout: 15000 });
+      }
       await host.getByRole("textbox", { name: "Tahmin" }).fill("robot kol");
       await host.getByRole("textbox", { name: "Tahmin" }).press("Enter");
       await host.waitForSelector(".msg.own .temp", { timeout: 5000 });
@@ -129,6 +131,7 @@ for (let tur = 1; tur <= 5; tur++) {
     if (REAL && tur === 2 && round === 1) {
       await host.getByRole("button", { name: /Sesli ipucu/ }).click();
       await phone.getByRole("button", { name: /Canlandır/ }).click();
+      await host.getByRole("button", { name: /Büyüteç/ }).click();
     }
     if (REAL && tur === 2) {
       if (!seen.hint && (await host.$(".hint-banner"))) {

@@ -31,6 +31,8 @@ export const TIMING = {
   turEnd: 6000 * SCALE,
   /** Son oyuncu kilitledikten sonra kilit animasyonu görünsün diye kısa bekleme */
   afterAllLocked: 800 * SCALE,
+  /** Görseller hazır olduktan sonra tarayıcıların indirmesi için en fazla bu kadar beklenir */
+  preloadWait: 4000 * SCALE,
   /** Bir round'un görseli bu sürede gelmezse round önceki görselle oynanır */
   drawingTimeout: 90_000,
   lobbyGrace: 15_000,
@@ -68,6 +70,8 @@ interface Lock {
 interface Panel extends Lock {
   ownerId: string;
   imageUrl: string | null;
+  /** Hazır olan round görselleri (indeks = round - 1) */
+  stageUrls: (string | undefined)[];
 }
 
 interface StoredMessage extends ChatMessage {
@@ -270,13 +274,38 @@ export class Room {
     this.panels = this.turPlayers
       .filter((id) => this.locks.has(id))
       .map((id) => {
-        return { ownerId: id, ...this.locks.get(id)!, imageUrl: null };
+        return { ownerId: id, ...this.locks.get(id)!, imageUrl: null, stageUrls: [] as (string | undefined)[] };
       });
+    // Görseller hazır oldukça kaydet; o anki round'unsa tarayıcılar önceden indirsin diye yayınla
+    const tur = this.turNo;
+    for (const panel of this.panels) {
+      for (let i = 0; i < this.settings.roundsPerTur; i++) {
+        panel.job.stage(i).then(
+          (url) => {
+            panel.stageUrls[i] = url;
+            if (tur === this.turNo && i === this.roundNo - 1 && (this.phase === "roundIntro" || this.phase === "drawing")) this.broadcast();
+          },
+          () => {},
+        );
+      }
+    }
     this.nextRound();
+  }
+
+  /** Bu round'un görsellerini indirdiğini bildiren oyuncular */
+  private stageAcks = new Set<string>();
+  private onStageAck: (() => void) | null = null;
+
+  stageLoaded(playerId: string, turNo: number, roundNo: number): void {
+    if (turNo !== this.turNo || roundNo !== this.roundNo) return;
+    this.stageAcks.add(playerId);
+    this.onStageAck?.();
   }
 
   private nextRound(): void {
     this.roundNo++;
+    this.stageAcks.clear();
+    this.onStageAck = null;
     this.setPhase("roundIntro", TIMING.roundIntro, () => this.enterDrawing());
   }
 
@@ -288,7 +317,6 @@ export class Room {
       panel.job.stage(i).then(
         (url) => {
           results[k] = url;
-          if (ep === this.epoch) this.broadcast(); // stageReady güncellendi
         },
         (err) => console.warn(`[room ${this.code}] round ${this.roundNo} çizimi başarısız:`, err?.message ?? err),
       ),
@@ -296,11 +324,22 @@ export class Room {
     const timeout = new Promise<void>((r) => setTimeout(r, TIMING.drawingTimeout).unref());
     Promise.race([Promise.all(waits), timeout]).then(() => {
       if (ep !== this.epoch) return;
-      // Hepsi aynı anda açılır; gelmeyen/başarısız olan panel önceki görselinde kalır
-      this.panels.forEach((panel, k) => {
-        if (results[k]) panel.imageUrl = results[k];
-      });
-      this.enterGuessing();
+      // Hepsi aynı anda açılır; gelmeyen/başarısız olan panel önceki görselinde kalır.
+      // Önce bağlı oyuncuların tarayıcıları görselleri indirsin (en fazla preloadWait).
+      const reveal = () => {
+        if (ep !== this.epoch) return;
+        this.onStageAck = null;
+        this.panels.forEach((panel, k) => {
+          if (results[k]) panel.imageUrl = results[k];
+        });
+        this.enterGuessing();
+      };
+      const everyoneLoaded = () =>
+        this.turPlayers.every((id) => this.stageAcks.has(id) || (this.players.get(id)?.sockets.size ?? 0) === 0);
+      if (everyoneLoaded()) return reveal();
+      this.onStageAck = () => everyoneLoaded() && reveal();
+      setTimeout(reveal, TIMING.preloadWait).unref();
+      this.broadcast();
     });
   }
 
@@ -479,6 +518,7 @@ export class Room {
       ownerId: p.ownerId,
       imageUrl: showImages ? p.imageUrl : null,
       stageReady: idx >= 0 && p.job.isReady(idx),
+      preloadUrl: (this.phase === "roundIntro" || this.phase === "drawing") && idx >= 0 ? p.stageUrls[idx] ?? null : null,
       revealedWord: this.phase === "turEnd" || this.phase === "matchEnd" ? p.word : null,
     }));
     const players: PlayerPublic[] = [...this.players.values()]

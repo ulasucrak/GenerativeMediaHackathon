@@ -14,7 +14,7 @@ npm run dev                 # http://localhost:3000 (AI anahtarı yoksa mock mod
 `.env` (tur-demo/ içinde, git'e girmez):
 
 ```
-FAL_KEY=...                 # varsa gerçek fal kullanılır
+FAL_KEY=...                 # varsa gerçek fal kullanılır (https://fal.ai/dashboard/keys)
 AI_MODE=                    # mock | fal (boşsa FAL_KEY'e göre)
 DRAW_STRATEGY=chain         # chain | reverse
 PUBLIC_BASE_URL=            # QR'ın göstereceği adres (tünel vb.), boşsa LAN IP
@@ -33,7 +33,16 @@ npm run typecheck
 # Soket üzerinden iki botla tam BO3 maç:
 PORT=3101 TIMING_SCALE=0.15 MOCK_STAGE_MS=150 AI_MODE=mock npm run dev   # ayrı terminalde
 npm run sim -- http://localhost:3101
+
+# Tarayıcıyla uçtan uca (masaüstü host + iPhone emülasyonu, tam BO3 maç, ekran görüntüleri e2e-shots/):
+PORT=3200 AI_MODE=mock TIMING_SCALE=0.6 MOCK_STAGE_MS=4000 npm run dev   # ayrı terminalde
+node scripts/e2e.mjs http://localhost:3200 e2e-shots
+# Gerçek fal ile (jokerler dahil, ~4 dk, kredi harcar):
+E2E_REAL=1 E2E_TIMEOUT=150000 node scripts/e2e.mjs http://localhost:3300 e2e-real
 ```
+
+Playwright yerelde kurulu değilse: `npx playwright install chromium` ve `NODE_PATH=$(npm root -g)` yerine
+proje içine `npm i -D playwright`.
 
 ## Yapı
 
@@ -49,5 +58,11 @@ server/ai/mock.ts      ücretsiz mock: yer tutucu SVG'ler, yazım benzerliği
 server/ai/fal.ts       fal: sanat yönetmeni LLM'i, nano-banana merdiveni, sıcak/soğuk LLM puanı
 scripts/sim.ts         iki botla uçtan uca maç
 experiments/           Detay Merdiveni prompt denemeleri (ladder = ileri zincir, reverse = geri sadeleştirme)
-src/                   React istemci (F2)
+scripts/e2e.mjs        Playwright: iki tarayıcıyla tam maç + ekran görüntüleri
+src/net.ts             socket bağlantısı, sekme başına kimlik, useGame hook'u
+src/App.tsx            ana sayfa (oda kur / katıl), /r/KOD yönlendirmesi
+src/Room.tsx           isim ekranı, lobi (QR, oyuncular, ayarlar)
+src/Game.tsx           oyun: üst bar, intro'lar, kelime seçimi, paneller, chat, jokerler, perde
+src/ui.tsx             avatar, süre çubuğu, kalem animasyonu, sıcaklık etiketi, toast
+src/styles.css         "kâğıt ve marker" tema, mobil düzen
 ```

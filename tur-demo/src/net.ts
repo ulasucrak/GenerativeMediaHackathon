@@ -174,6 +174,33 @@ export function useGame(code: string) {
     joker: (kind: JokerKind, ownerId?: string) => run((s, ack) => s.emit("joker:use", { kind, ownerId }, ack)),
   };
 
+  // Bu round'un görsellerini önceden indir; hepsi inince sunucuya haber ver (aynı anda açılsın diye)
+  const ackedRound = useRef("");
+  useEffect(() => {
+    if (!state || (state.phase !== "roundIntro" && state.phase !== "drawing")) return;
+    const urls = state.panels.map((p) => p.preloadUrl);
+    const key = `${state.turNo}:${state.roundNo}`;
+    if (urls.some((u) => !u) || ackedRound.current === key) return;
+    let alive = true;
+    Promise.all(
+      urls.map(
+        (u) =>
+          new Promise<void>((resolve) => {
+            const img = new Image();
+            img.onload = img.onerror = () => resolve();
+            img.src = u!;
+          }),
+      ),
+    ).then(() => {
+      if (!alive || ackedRound.current === key) return;
+      ackedRound.current = key;
+      getSocket().emit("stage:loaded", { turNo: state.turNo, roundNo: state.roundNo });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [state]);
+
   const serverNow = useCallback(() => Date.now() + offset.current, []);
 
   return { state, chat, myWord, playerId, joined, error, toast, jokers, actions, serverNow, notify };

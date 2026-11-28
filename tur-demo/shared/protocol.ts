@@ -87,6 +87,8 @@ export interface PanelPublic {
   imageUrl: string | null;
   /** Bu round'un görseli sunucuda hazır mı (kalem animasyonunu bitirmek için ipucu) */
   stageReady: boolean;
+  /** Round intro ve çizim sırasında: bu round'un hazır görseli, tarayıcı önceden indirsin diye */
+  preloadUrl: string | null;
   /** Tur sonunda açıklanan kelime */
   revealedWord: string | null;
 }
@@ -147,6 +149,8 @@ export interface ClientToServer {
   "word:lock": (p: { word: string }, ack?: Ack) => void;
   "word:unlock": (ack?: Ack) => void;
   "guess:send": (p: { text: string }, ack?: Ack) => void;
+  /** Bu round'un bütün görselleri tarayıcıda indi */
+  "stage:loaded": (p: { turNo: number; roundNo: number }) => void;
   "joker:use": (p: { kind: JokerKind; ownerId?: string }, ack?: Ack) => void;
 }
 

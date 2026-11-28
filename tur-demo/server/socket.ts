@@ -84,6 +84,10 @@ export function attachGame(io: IO, ai: AiService): RoomRegistry {
     socket.on("match:rematch", handle((room, pid) => room.startMatch(pid)));
     socket.on("word:lock", handle((room, pid, p) => room.lockWord(pid, String(p?.word ?? ""))));
     socket.on("word:unlock", handle((room, pid) => room.unlockWord(pid)));
+    socket.on("stage:loaded", (p) => {
+      const room = socket.data.code ? registry.get(socket.data.code) : undefined;
+      if (room && socket.data.playerId) room.stageLoaded(socket.data.playerId, Number(p?.turNo), Number(p?.roundNo));
+    });
     socket.on("joker:use", handle((room, pid, p) => room.useJoker(pid, p?.kind, p?.ownerId)));
     socket.on("guess:send", handle((room, pid, p) => room.guess(pid, String(p?.text ?? ""))));
 

@@ -73,37 +73,37 @@ denenecek. Sonuçlara göre round sayısı ve kuralları netleşecek. Deneme scr
 - **Tahmin eşleştirme:** Küçük harfe çevirme, Türkçe karakter normalizasyonu. İleride eş anlamlılar ve
   "çok yakın!" uyarısı eklenebilir.
 
-### Ek mekanikler (Ulaş'ın demosundan alınanlar)
+### Ek mekanikler
 
-**Harf sayısı:** Her panelin altında kelimenin harf kalıbı gösterilir: `_ _ _ _ _ _`
-(çok kelimeliyse boşluk korunur: "deniz feneri" → `_ _ _ _ _   _ _ _ _ _ _`).
-Opsiyon: geç round'larda (R4/R5) bir harf açılır.
+**Harf sayısı: KALDIRILDI** (takım kararı). Panelde harf kalıbı gösterilmez, harf açılmaz.
 
-**Sıcak / Soğuk:** Yanlış her tahmine bir sıcaklık etiketi döner. Etiketi yalnızca tahmin eden kişi görür, chat'te tahminin yanında durur.
-5 kademe: ❄️ Buz gibi · Soğuk · Ilık · Sıcak · 🔥 Çok sıcak.
-- Kelime kilitlenince LLM 30-40 yakın kelimeyi kademeleriyle önceden üretir. Bu listede olan tahminler **anında** cevaplanır.
-- Listede olmayan tahmin için `openrouter/router` + `google/gemini-2.5-flash` ile 0-100 puan alınır.
-  Ölçüldü: yaklaşık 1,3 sn ("sinema" için "tiyatro" → 75, sıcak).
-  `flash-lite` tutarsız çıktı ("tiyatro" → buz), kullanılmayacak.
+**Sıcak / Soğuk:** Yanlış her tahmine bir sıcaklık etiketi döner. Etiketi yalnızca tahmin eden kişi görür,
+chat'te tahminin yanında durur (sunucu ayrı kanaldan yalnızca ona yollar; testlerde sızıntı kontrol ediliyor).
+5 kademe ve puan eşikleri (0-100): 🧊 Buz gibi <20 · ❄️ Soğuk 20+ · 🌤️ Ilık 45+ · 🔥 Sıcak 72+ · 🌋 Çok sıcak 92+.
+- Gerçek modda `openrouter/router` + `google/gemini-2.5-flash` 0-100 puan verir (~1,3 sn, kelime+tahmin önbellekli).
+  `flash-lite` tutarsız ("tiyatro" → buz), kullanılmıyor.
+- Mock modda yazım benzerliği (Levenshtein) kullanılır.
+- Fikir (yapılmadı): kelime kilitlenince 30-40 yakın kelimeyi önceden üretip anında cevaplamak.
 
-**Jokerler** (oyuncu başına, maç boyunca her biri 1 kez):
-- **Çift tahmin:** Bir yanlış tahmin affedilir. Tahmin hakkı sınırı gelirse anlam kazanır, şimdilik
-  yerine **"Süre +5 sn"** düşünülebilir.
-- **Sesli ipucu:** Kelimeyi söylemeyen kısa bir Türkçe ipucu, sesli okunur. İpucu metni kelime kilitlenince önceden üretilir.
-  TTS: `fal-ai/elevenlabs/tts/multilingual-v2` (ölçüldü: yaklaşık 1,9 sn, Türkçe) ya da
-  `fal-ai/minimax/speech-02-turbo` (`language_boost: "Turkish"`, yaklaşık 2,7 sn). Kokoro Türkçe konuşamıyor.
-- **Canlandır:** Mevcut çizim kısa bir videoya dönüşür (image-to-video, örn. Kling).
-  Risk: video üretimi 30-60+ sn sürer, round'lar ise 5-15 sn. Video ancak bir-iki round sonra gelir,
-  bu yüzden "sonraki round'da açılır" diye sunulmalı ya da daha hızlı bir video modeli seçilmeli.
+**Jokerler** (oyuncu başına, maç boyunca her biri 1 kez; round sırasında; başarısız olursa hak geri verilir):
+- **🔍 Büyüteç:** nano-banana mevcut çizime kelimeyi ele veren bir detayın büyütülmüş hâlini ekler, yalnızca
+  kullanana gösterilir (panel köşesinde küçük resim, tıklayınca büyür). ~15 sn.
+  (Önce "Göz at: sonraki round'u önden gör" denendi; zincir round'ların hemen önünde gittiği için görsel tam
+  herkese açılacağı anda geliyordu, işe yaramadı.)
+- **🔊 Sesli ipucu:** Kelime kilitlenince LLM kelimeyi söylemeyen kısa bir Türkçe ipucu üretir; joker kullanılınca
+  `fal-ai/elevenlabs/tts/multilingual-v2` ile seslendirilir (~2 sn), metin de chat üstünde görünür.
+- **🎬 Canlandır:** Mevcut çizim `fal-ai/wan/v2.2-5b/image-to-video` ile kısa videoya döner (~23 sn), yalnızca kullananın
+  panelinde oynar. Ölçülen alternatifler: Hailuo-02-fast 70 sn, LTX-13B-distilled 121 sn, Kling 1.6 274 sn.
+- Ulaş'ın "Çift tahmin" jokeri alınmadı: tahmin hakkı sınırsız olduğu için anlamı yok.
 
 ## fal modelleri (bu anahtarla denendi)
 
 | İş | Model | Süre |
 |---|---|---|
 | LLM (plan, sıcak/soğuk, ipucu) | `openrouter/router` → `google/gemini-2.5-flash` | ~1,3 sn |
-| Çizim zinciri | `openai/gpt-image-2.6/sunburst/edit` (quality low) / `google/nano-banana-2.1/edit` | adım ~10-13 sn |
-| TTS (Türkçe) | `fal-ai/elevenlabs/tts/multilingual-v2`, `fal-ai/minimax/speech-02-turbo` | ~2-3 sn |
-| Video (Canlandır) | henüz denenmedi | — |
+| Çizim zinciri + Büyüteç | `google/nano-banana-2.1/edit` (gpt-image-2.6 de denendi) | adım ~10-18 sn |
+| TTS (Türkçe) | `fal-ai/elevenlabs/tts/multilingual-v2` (alternatif `fal-ai/minimax/speech-02-turbo`) | ~2-3 sn |
+| Video (Canlandır) | `fal-ai/wan/v2.2-5b/image-to-video` | ~23 sn |
 
 Not (bulut ortamı): Node'un `fetch`'i proxy'yi kendiliğinden kullanmıyor, scriptler `NODE_USE_ENV_PROXY=1` ile çalıştırılmalı.
 Bulutta `FAL_KEY` ortamda tanımlı değil, proxy anahtarı `queue.fal.run` isteklerine kendisi ekliyor.
@@ -141,14 +141,16 @@ Script: `experiments/ladder.mjs`, karşılaştırma görseli: `experiments/sheet
 - [x] F0: Kurgu netleştirme, bu doküman
 - [x] F0.5: Detay merdiveni prompt denemesi (fal), sonuçlar yukarıda
 - [x] F1: Sunucu: Maç/Tur/Round durum makinesi, oda, socket, mock + fal AI katmanı (testler + iki botla sim, gerçek fal ile de denendi)
-- [ ] F2: Arayüz: intro'lar, süre çubukları, bölünmüş ekran, kalem animasyonu, chat, perde, skor
-- [ ] F3: fal: sanat yönetmeni promptu ve zincir entegrasyonu
-- [ ] F4: Test: bulutta iki sekmeyle uçtan uca, yerelde telefonla QR
+- [x] F2: Arayüz: intro'lar, süre çubukları, bölünmüş ekran, kalem animasyonu, chat + sıcaklık, jokerler, perde, skor, mobil
+- [x] F3: fal: sanat yönetmeni promptu, zincir, sıcak/soğuk, ipucu+TTS, büyüteç, video
+- [x] F4 (bulut): Playwright ile masaüstü + telefon tam maç, mock ve gerçek fal (`scripts/e2e.mjs`)
+- [ ] F4 (yerel): gerçek telefonla aynı Wi-Fi'da QR testi
 - [ ] F5: Ulaş'ın demosuyla karşılaştırma ve birleştirme
 
 ## Ertelenenler / ekstralar
 
+- Oyun adı: arayüzde geçici olarak "Çiz&Bil" yazıyor
+
 - BO5 ve puan tabanlı modlar
 - Tahmin hakkı sınırı ayarı
 - 2'den fazla oyuncu için panel ızgarası ve kimin neyi tahmin edeceği kuralı
-- "Çok yakın!" ipucu
