@@ -140,31 +140,64 @@ export default function RoomPage() {
   );
   const hostName = state.players.find((p) => p.id === state.hostId)?.name ?? "Oda sahibi";
 
-  return (
-    <>
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <h1>Oda {state.code}</h1>
-        <span className="badge">
-          {state.mode === "duel" ? "Düello" : "Parti"} · Tur {state.round} · {PHASE_LABELS[state.phase]}
-        </span>
-      </div>
+  const lastLine = error ?? state.log.at(-1) ?? "";
+  const allRevealed = state.boards.length > 0 && state.boards.every((b) => b.revealedCount >= b.totalStages);
 
-      <div className="card row" style={{ justifyContent: "space-between" }}>
-        {state.players.map((p) => (
-          <span key={p.id}>
-            {p.connected ? "🟢" : "⚪️"} {p.name}
-            {p.id === playerId && " (sen)"} {p.id === state.hostId && "👑"} · {p.score} puan
-            {state.mode === "duel" && !inRound && (p.hasPickedWord ? " ✅" : " …")}
+  return (
+    <div className="screen">
+      <header className="topbar">
+        <div className="row nowrap">
+          <strong className="room-code">Oda {state.code}</strong>
+          <span className="badge">
+            {state.mode === "duel" ? "Düello" : "Parti"} · Tur {state.round} · {PHASE_LABELS[state.phase]}
           </span>
-        ))}
-      </div>
+        </div>
+
+        <div className="row nowrap players">
+          {state.players.map((p) => (
+            <span key={p.id} className="chip">
+              {p.connected ? "🟢" : "⚪️"} {p.name}
+              {p.id === playerId && " (sen)"} {p.id === state.hostId && "👑"} · {p.score}
+              {state.mode === "duel" && !inRound && (p.hasPickedWord ? " ✅" : " …")}
+            </span>
+          ))}
+        </div>
+
+        <div className="row nowrap status">
+          {state.phase === "generating" && <span className="muted">fal ilk çizimleri hazırlıyor…</span>}
+          {state.phase === "revealing" && state.nextRevealAt && (
+            <span>
+              {allRevealed ? "Son tahmin hakkı: " : "Sonraki parça: "}
+              <Countdown until={state.nextRevealAt} />
+            </span>
+          )}
+          {state.phase === "finished" && (
+            <>
+              <strong>
+                {state.winnerIds.includes(playerId ?? "")
+                  ? "Kazandın! 🎉"
+                  : state.winnerIds.length
+                    ? `Kazanan: ${state.players.find((p) => p.id === state.winnerIds[0])?.name}`
+                    : "Kimse bilemedi"}
+              </strong>
+              {isHost ? (
+                <button onClick={() => socket.emit("round:next")}>Yeni tur</button>
+              ) : (
+                <span className="muted">{hostName} yeni turu başlatacak</span>
+              )}
+            </>
+          )}
+        </div>
+      </header>
+
+      <div className={error ? "logline error" : "logline muted"}>{lastLine}</div>
 
       {!inRound && (
-        <div className="grid">
-          <div className="card" style={{ textAlign: "center" }}>
+        <section className="stage lobby">
+          <div className="card center">
             <p className="muted">Telefonunla okut ve katıl</p>
-            {baseUrl && <QrCode text={joinUrl} />}
-            <p className="muted" style={{ wordBreak: "break-all" }}>{joinUrl}</p>
+            <div className="qr">{baseUrl && <QrCode text={joinUrl} size={480} />}</div>
+            <p className="muted small-text">{joinUrl}</p>
           </div>
 
           {state.mode === "duel" && (
@@ -181,12 +214,13 @@ export default function RoomPage() {
                   </button>
                 ))}
               </div>
-              <div className="row" style={{ marginTop: 8 }}>
+              <div className="row nowrap" style={{ marginTop: 8 }}>
                 <input
                   value={customWord}
                   onChange={(e) => setCustomWord(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && pick(customWord)}
                   placeholder="ya da kendin yaz"
+                  style={{ flex: 1, minWidth: 0 }}
                 />
                 <button className="secondary" onClick={() => pick(customWord)}>Seç</button>
               </div>
@@ -210,67 +244,32 @@ export default function RoomPage() {
               !canStart && <p className="muted">İki oyuncu da kelimesini seçmeli.</p>
             )}
           </div>
-        </div>
+        </section>
       )}
 
       {inRound && (
-        <>
-          {state.phase === "generating" && <p className="muted">fal ilk çizimleri hazırlıyor, birkaç saniye sürebilir…</p>}
-          {state.phase === "revealing" && state.nextRevealAt && (
-            <p className="muted">
-              {state.boards.every((b) => b.revealedCount >= b.totalStages) ? "Son tahmin hakkı: " : "Sonraki parça: "}
-              <Countdown until={state.nextRevealAt} />
-            </p>
-          )}
-          {state.phase === "finished" && (
-            <div className="card">
-              <strong>
-                {state.winnerIds.includes(playerId ?? "")
-                  ? "Kazandın! 🎉"
-                  : state.winnerIds.length
-                    ? `Kazanan: ${state.players.find((p) => p.id === state.winnerIds[0])?.name}`
-                    : "Tur bitti, kimse bilemedi"}
-              </strong>
-              {isHost ? (
-                <button style={{ marginLeft: 12 }} onClick={() => socket.emit("round:next")}>Yeni tur</button>
-              ) : (
-                <span className="muted" style={{ marginLeft: 12 }}>{hostName} yeni turu başlatacak.</span>
-              )}
-            </div>
-          )}
-          <div className={state.mode === "duel" ? "duel-grid" : "grid"}>
-            {boards.map((b) => {
-              const owner = state.players.find((p) => p.id === b.ownerId);
-              const mine = b.ownerId === playerId;
-              return (
-                <Board
-                  key={b.id}
-                  board={b}
-                  me={me}
-                  small={state.mode === "duel" && mine}
-                  title={b.ownerId === "ai" ? "AI'ın kelimesi" : mine ? "Senin kelimen" : `${owner?.name ?? "Rakip"} kelimesi`}
-                  canGuess={state.phase === "revealing" && !!playerId && b.guesserIds.includes(playerId)}
-                  onGuess={(guess) =>
-                    new Promise((resolve) =>
-                      socket.emit("round:guess", { boardId: b.id, guess }, (r) => resolve(r.correct)),
-                    )
-                  }
-                  onJoker={(joker) => socket.emit("round:joker", { boardId: b.id, joker })}
-                />
-              );
-            })}
-          </div>
-        </>
+        <section className="stage" style={{ gridTemplateColumns: `repeat(${Math.max(1, boards.length)}, minmax(0, 1fr))` }}>
+          {boards.map((b) => {
+            const owner = state.players.find((p) => p.id === b.ownerId);
+            const mine = b.ownerId === playerId;
+            const guessers = b.guesserIds.map((id) => state.players.find((p) => p.id === id)?.name).join(", ");
+            return (
+              <Board
+                key={b.id}
+                board={b}
+                me={me}
+                title={b.ownerId === "ai" ? "AI'ın kelimesi" : mine ? "Senin kelimen" : `${owner?.name ?? "Rakip"} kelimesi`}
+                canGuess={state.phase === "revealing" && !!playerId && b.guesserIds.includes(playerId)}
+                idleHint={mine && state.phase !== "finished" ? `${guessers || "Rakibin"} bunu tahmin etmeye çalışıyor` : ""}
+                onGuess={(guess) =>
+                  new Promise((resolve) => socket.emit("round:guess", { boardId: b.id, guess }, (r) => resolve(r.correct)))
+                }
+                onJoker={(joker) => socket.emit("round:joker", { boardId: b.id, joker })}
+              />
+            );
+          })}
+        </section>
       )}
-
-      {error && <p style={{ color: "var(--accent)" }}>{error}</p>}
-      {state.log.length > 0 && (
-        <div className="card muted">
-          {state.log.map((l, i) => (
-            <div key={i}>{l}</div>
-          ))}
-        </div>
-      )}
-    </>
+    </div>
   );
 }
