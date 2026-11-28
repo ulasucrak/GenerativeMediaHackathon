@@ -205,11 +205,11 @@ export function MobileLobby(p: MobileRoomProps & { keyboard: boolean }) {
       <footer className="m-dock">
         {p.isHost ? (
           <button className="btn m-wide" disabled={!p.canStart} onClick={p.onStart}>
-            {state.mode === "match" ? "Seriyi başlat" : "Turu başlat"}
+            {state.mode === "match" ? "Maçı başlat" : "Turu başlat"}
           </button>
         ) : (
           <div className="m-wait disp">
-            {p.hostName} {state.mode === "match" ? "seriyi" : "turu"} başlatacak
+            {p.hostName} {state.mode === "match" ? "maçı" : "turu"} başlatacak
           </div>
         )}
         <p className="m-status ellipsis">{status}</p>

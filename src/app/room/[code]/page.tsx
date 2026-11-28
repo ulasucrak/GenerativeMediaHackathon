@@ -46,6 +46,8 @@ export default function RoomPage() {
   const [baseUrl, setBaseUrl] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [customWord, setCustomWord] = useState("");
+  const [copied, setCopied] = useState(false);
+  const inviteRef = useRef<HTMLInputElement>(null);
   const [myWord, setMyWord] = useState<string | null>(null);
   const [loadingWords, setLoadingWords] = useState(false);
   const [guess, setGuess] = useState("");
@@ -458,17 +460,6 @@ export default function RoomPage() {
       </div>
       <div className="row right">
         {(inRound || match) && <Scoreboard players={state.players} meId={playerId} value={scoreValue} />}
-        <button
-          className="btn white sm icon-btn"
-          aria-label={muted ? "Sesi aç" : "Sesi kapat"}
-          title={muted ? "Sesi aç" : "Sesi kapat"}
-          onClick={() => {
-            setMuted(!muted);
-            setMutedState(!muted);
-          }}
-        >
-          {muted ? <IconMute /> : <IconSound />}
-        </button>
         {state.mode === "edu" && eduTopic && <span className="pill">{eduTopic}</span>}
         {resultText && !match && <span className="pill" style={{ background: "var(--butter)" }}>{resultText}</span>}
         {state.phase === "finished" && !match &&
@@ -482,6 +473,17 @@ export default function RoomPage() {
         {!inRound && <span className="pill">Oda {state.code}</span>}
         <button className="btn white sm" onClick={leave} title="Odadan çık ve ana sayfaya dön">
           Odadan çık
+        </button>
+        <button
+          className="btn white sm icon-btn"
+          aria-label={muted ? "Sesi aç" : "Sesi kapat"}
+          title={muted ? "Sesi aç" : "Sesi kapat"}
+          onClick={() => {
+            setMuted(!muted);
+            setMutedState(!muted);
+          }}
+        >
+          {muted ? <IconMute /> : <IconSound />}
         </button>
       </div>
     </header>
@@ -504,15 +506,34 @@ export default function RoomPage() {
                 </span>
               ))}
             </div>
-            <p className="muted ellipsis" style={{ fontSize: 13, textAlign: "center" }}>
-              {joinUrl}
-            </p>
+            <div className="invite">
+              <span className="invite-label">Davet bağlantısı</span>
+              <div className="row">
+                <input ref={inviteRef} className="input grow" readOnly value={joinUrl} onFocus={(e) => e.target.select()} aria-label="Davet bağlantısı" />
+                <button
+                  className="btn white sm"
+                  onClick={async () => {
+                    // The test server is plain http on the LAN, where navigator.clipboard is missing; fall back to execCommand.
+                    try {
+                      await navigator.clipboard.writeText(joinUrl);
+                    } catch {
+                      inviteRef.current?.select();
+                      document.execCommand("copy");
+                    }
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  }}
+                >
+                  {copied ? "Kopyalandı" : "Kopyala"}
+                </button>
+              </div>
+            </div>
           </div>
 
           {state.mode === "duel" ? (
             <div className="chunk card peach">
               <h3>Kelimeni seç</h3>
-              <p>Rakibin, AI&apos;ın bu kelimeden çizdiği resmi tahmin edecek.</p>
+              <p>Rakibine bir kelime seç. AI bu kelimeyi senin yerine çizecek, rakibin de çizimden ne olduğunu bulmaya çalışacak. Aynı anda sen de onun kelimesini tahmin edeceksin.</p>
               <button className="btn white" onClick={suggest} disabled={loadingWords}>
                 {loadingWords ? "Öneriliyor…" : suggestions.length ? "Başka öner" : "3 kelime öner"}
               </button>
@@ -545,33 +566,35 @@ export default function RoomPage() {
               <div className="rules">
                 <strong className="disp">Nasıl oynanır?</strong>
                 <span>
-                  AI kelimeyi {state.settings.stages} parçada çizer, her yeni parçada {state.settings.guessesPerStep} tahmin hakkın olur.
+                  Çizim {state.settings.stages} parçada yavaş yavaş ortaya çıkar. Her yeni parçada {state.settings.guessesPerStep} tahmin hakkın var.
                 </span>
-                <span>Erken bilen daha çok puan alır: 400, 300, 200, 100.</span>
-                {state.settings.jokers && <span>Her jokeri turda bir kez kullanabilirsin.</span>}
+                <span>Ne kadar erken bilirsen o kadar çok puan alırsın: 400, 300, 200, 100.</span>
+                {state.settings.jokers && <span>Takılırsan jokerlerin var, her birini turda bir kez kullanabilirsin.</span>}
               </div>
             </div>
           ) : state.mode === "match" ? (
             <div className="chunk card peach">
               <h3>Düello · {state.settings.winsNeeded * 2 - 1} turluk maç</h3>
               <p>
-                Her turda ikiniz de {state.settings.pickSeconds} saniyede bir kelime seçersiniz. AI kelimeyi düellodaki gibi
-                parça parça çizer. Rakibinin kelimesini ilk bilen turu alır.
+                Her turun başında ikiniz de {state.settings.pickSeconds} saniye içinde karşı tarafa bir kelime seçersiniz. AI
+                iki kelimeyi de parça parça çizer, siz de rakibinizin kelimesini ondan önce bulmaya çalışırsınız.
               </p>
               <div className="rules">
                 <strong className="disp">Nasıl kazanılır?</strong>
-                <span>{state.settings.winsNeeded} turu ilk alan seriyi kazanır.</span>
+                <span>Rakibinin kelimesini ilk bilen turu alır.</span>
+                <span>{state.settings.winsNeeded} turu ilk kazanan maçı kazanır.</span>
                 <span>Kimse bilemezse tur berabere biter.</span>
               </div>
             </div>
           ) : (
             <div className="chunk card peach">
               <h3>Parti modu</h3>
-              <p>Kelimeyi AI seçer, herkes aynı çizimi tahmin eder. Erken bilen daha çok puan alır.</p>
+              <p>Bu modda kelimeyi AI seçer ve çizmeye başlar. Herkes aynı çizime bakar, ne olduğunu ne kadar erken bilirsen o kadar çok puan alırsın.</p>
             </div>
           )}
 
           <div className="chunk card mint">
+            <div className="lobby-players">
             <h3>Oyuncular</h3>
             {state.players.map((p) => (
               <div key={p.id} className="player-row">
@@ -587,6 +610,8 @@ export default function RoomPage() {
                 <span className={p.connected ? "dot" : "dot off"} />
               </div>
             ))}
+            </div>
+            <hr className="lobby-split" />
             <SettingsPanel
               mode={state.mode}
               settings={state.settings}
@@ -596,10 +621,10 @@ export default function RoomPage() {
             <div style={{ marginTop: "auto" }}>
               {isHost ? (
                 <button className="btn" style={{ width: "100%" }} disabled={!canStart} onClick={() => socket.emit("round:start")}>
-                  {state.mode === "match" ? "Seriyi başlat" : "Turu başlat"}
+                  {state.mode === "match" ? "Maçı başlat" : "Turu başlat"}
                 </button>
               ) : (
-                <p className="disp">{hostName} {state.mode === "match" ? "seriyi" : "turu"} başlatacak.</p>
+                <p className="disp">{hostName} {state.mode === "match" ? "maçı" : "turu"} başlatacak.</p>
               )}
               <p className="muted" style={{ marginTop: 8, fontSize: 13 }}>
                 {waitingForOpponent
