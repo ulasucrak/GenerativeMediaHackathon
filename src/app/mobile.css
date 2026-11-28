@@ -184,3 +184,10 @@
   .page .row .btn { padding: 0 14px; }
   .logo { font-size: 38px; text-align: center; }
 }
+
+/* tur / round strip under the phone header (from tur-demo) */
+.m-subbar { display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; }
+.m-subbar .pill { font-size: 13px; padding: 1px 10px; border-width: 2px; }
+.m-subbar-score { font-family: var(--disp); font-weight: 600; font-size: 13px; color: var(--on-bg); }
+.m-round.kb .m-subbar { display: none; }
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 600px) { .m-round .m-subbar { display: none; } }

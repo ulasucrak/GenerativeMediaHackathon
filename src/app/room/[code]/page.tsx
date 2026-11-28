@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import type { RoomState, RoundPhase } from "@/shared/types";
+import type { PlayerPublic, RoomState, RoundPhase } from "@/shared/types";
 import { getSocket, loadName, loadPlayerId, saveName, savePlayerId } from "@/lib/socket";
 import { QrCode } from "@/components/QrCode";
 import { Lane } from "@/components/Lane";
@@ -13,6 +13,9 @@ import { SettingsPanel } from "@/components/SettingsPanel";
 import type { JokerType } from "@/shared/types";
 import { JokerCard } from "@/components/JokerCard";
 import { MobileRoom } from "@/components/mobile/MobileRoom";
+import { Interstitials } from "@/components/match/Interstitials";
+import { MatchPick } from "@/components/match/MatchPick";
+import { Scoreboard } from "@/components/match/Scoreboard";
 import { useIsMobile } from "@/lib/useMobile";
 
 const PHASE_LABELS: Record<RoundPhase, string> = {
@@ -178,9 +181,14 @@ export default function RoomPage() {
   const isHost = state.hostId === playerId;
   const joinUrl = `${baseUrl}/room/${state.code}`;
   const canStart =
-    state.mode === "duel" ? state.players.length === 2 && state.players.every((p) => p.hasPickedWord) : true;
+    state.mode === "duel"
+      ? state.players.length === 2 && state.players.every((p) => p.hasPickedWord)
+      : state.mode === "match"
+        ? state.players.length === 2
+        : true;
+  const match = state.match;
   const inRound = state.phase === "generating" || state.phase === "revealing" || state.phase === "finished";
-  const waitingForOpponent = state.mode === "duel" && state.players.length < 2;
+  const waitingForOpponent = state.mode !== "party" && state.players.length < 2;
   const hostName = state.players.find((p) => p.id === state.hostId)?.name ?? "Oda sahibi";
   const opponent = state.players.find((p) => p.id !== playerId);
 
@@ -246,8 +254,44 @@ export default function RoomPage() {
           ? `Kazanan: ${state.players.find((p) => p.id === state.winnerIds[0])?.name ?? ""}`
           : "Kimse bilemedi";
 
+  const overlays = (
+    <Interstitials state={state} playerId={playerId} isHost={isHost} onNext={() => socket.emit("round:next")} />
+  );
+  const scoreValue = (pl: PlayerPublic) => (match ? (match.wins[pl.id] ?? 0) : pl.score);
+  const level = myTarget ? myTarget.levels[Math.max(0, myTarget.revealedCount - 1)] : undefined;
+
+  // Match mode: tur intro and word pick have their own screen (desktop and phone).
+  if (match && (match.phase === "turIntro" || match.phase === "wordPick")) {
+    return (
+      <>
+        <div className="screen">
+          <header className="topbar">
+            <div className="row">
+              <span className="logo-sm">Çizgi Düellosu</span>
+              <span className="pill tur">Tur {match.turNo}</span>
+            </div>
+            <div className="row" />
+            <div className="row right">
+              <Scoreboard players={state.players} meId={playerId} value={scoreValue} compact={isMobile} />
+            </div>
+          </header>
+          <MatchPick
+            {...{ state, playerId, myWord, suggestions, loadingWords, customWord, setCustomWord, suggest }}
+            pick={(w) => {
+              pick(w);
+              setCustomWord("");
+            }}
+          />
+          <div />
+        </div>
+        {overlays}
+      </>
+    );
+  }
+
   if (isMobile)
     return (
+      <>
       <MobileRoom
         {...{ state, playerId, me, opponent, isHost, hostName, joinUrl, baseUrl, canStart, waitingForOpponent, error, muted }}
         {...{ myWord, suggestions, loadingWords, customWord, setCustomWord, suggest, pick }}
@@ -259,17 +303,26 @@ export default function RoomPage() {
         onStart={() => socket.emit("round:start")}
         onNextRound={() => socket.emit("round:next")}
         lobbyExtra={
-          <SettingsPanel settings={state.settings} editable={isHost} onChange={(patch) => socket.emit("room:settings", patch)} />
+          <SettingsPanel mode={state.mode} settings={state.settings} editable={isHost} onChange={(patch) => socket.emit("room:settings", patch)} />
         }
       />
+      {overlays}
+      </>
     );
 
   const topbar = (
     <header className="topbar">
       <div className="row">
         <span className="logo-sm">Çizgi Düellosu</span>
-        <span className="pill">Tur {Math.max(1, state.round)}</span>
-        <span className="pill">{state.mode === "duel" ? "Düello" : "Parti"}</span>
+        <span className="pill tur">Tur {match ? match.turNo : Math.max(1, state.round)}</span>
+        {inRound && myTarget ? (
+          <span className="pill level">
+            {state.mode === "match" ? "Round" : "Adım"} {Math.max(1, myTarget.revealedCount)}
+            {level ? ` · ${level}` : ""}
+          </span>
+        ) : (
+          <span className="pill">{state.mode === "duel" ? "Düello" : state.mode === "match" ? `Maç · BO${state.settings.winsNeeded * 2 - 1}` : "Parti"}</span>
+        )}
       </div>
       <div className="row">
         {state.phase === "revealing" && (
@@ -278,13 +331,14 @@ export default function RoomPage() {
             label={
               state.boards.length && state.boards.every((b) => b.revealedCount >= b.totalStages)
                 ? "Son tahmin süresi"
-                : `Sonraki parça · Adım ${myTarget?.revealedCount ?? 1}/${myTarget?.totalStages ?? 5}`
+                : `Sonraki ${state.mode === "match" ? "round" : "parça"} · ${state.mode === "match" ? "Round" : "Adım"} ${myTarget?.revealedCount ?? 1}/${myTarget?.totalStages ?? 5}`
             }
           />
         )}
         {state.phase !== "revealing" && <span className="pill">{PHASE_LABELS[state.phase]}</span>}
       </div>
       <div className="row right">
+        {(inRound || match) && <Scoreboard players={state.players} meId={playerId} value={scoreValue} />}
         <button
           className="btn white sm icon-btn"
           aria-label={muted ? "Sesi aç" : "Sesi kapat"}
@@ -296,8 +350,8 @@ export default function RoomPage() {
         >
           {muted ? <IconMute /> : <IconSound />}
         </button>
-        {resultText && <span className="pill" style={{ background: "var(--butter)" }}>{resultText}</span>}
-        {state.phase === "finished" &&
+        {resultText && !match && <span className="pill" style={{ background: "var(--butter)" }}>{resultText}</span>}
+        {state.phase === "finished" && !match &&
           (isHost ? (
             <button className="btn sm" onClick={() => socket.emit("round:next")}>
               Yeni tur
@@ -312,6 +366,8 @@ export default function RoomPage() {
 
   if (!inRound) {
     return (
+      <>
+      {overlays}
       <div className="screen">
         {topbar}
         <section className="lobby">
@@ -371,6 +427,19 @@ export default function RoomPage() {
                 {state.settings.jokers && <span>Her jokeri turda bir kez kullanabilirsin.</span>}
               </div>
             </div>
+          ) : state.mode === "match" ? (
+            <div className="chunk card peach">
+              <h3>Maç modu · BO{state.settings.winsNeeded * 2 - 1}</h3>
+              <p>
+                Her turda ikiniz de {state.settings.pickSeconds} saniyede bir kelime seçersiniz. AI kelimeyi round round
+                detaylandırarak çizer: çizgi, gölge, ortam, renk, işaret. Rakibinin kelimesini ilk bilen turu alır.
+              </p>
+              <div className="rules">
+                <strong className="disp">Nasıl kazanılır?</strong>
+                <span>{state.settings.winsNeeded} turu ilk alan maçı kazanır.</span>
+                <span>Kimse bilemezse tur berabere biter.</span>
+              </div>
+            </div>
           ) : (
             <div className="chunk card peach">
               <h3>Parti modu</h3>
@@ -389,12 +458,13 @@ export default function RoomPage() {
                 </span>
                 {p.id === state.hostId && <IconCrown />}
                 <span className="state">
-                  {state.mode === "duel" ? (p.hasPickedWord ? "Hazır" : "Seçiyor…") : `${p.score} puan`}
+                  {state.mode === "duel" ? (p.hasPickedWord ? "Hazır" : "Seçiyor…") : state.mode === "match" ? "Hazır" : `${p.score} puan`}
                 </span>
                 <span className={p.connected ? "dot" : "dot off"} />
               </div>
             ))}
             <SettingsPanel
+              mode={state.mode}
               settings={state.settings}
               editable={isHost}
               onChange={(patch) => socket.emit("room:settings", patch)}
@@ -402,10 +472,10 @@ export default function RoomPage() {
             <div style={{ marginTop: "auto" }}>
               {isHost ? (
                 <button className="btn" style={{ width: "100%" }} disabled={!canStart} onClick={() => socket.emit("round:start")}>
-                  Turu başlat
+                  {state.mode === "match" ? "Maçı başlat" : "Turu başlat"}
                 </button>
               ) : (
-                <p className="disp">{hostName} turu başlatacak.</p>
+                <p className="disp">{hostName} {state.mode === "match" ? "maçı" : "turu"} başlatacak.</p>
               )}
               <p className="muted" style={{ marginTop: 8, fontSize: 13 }}>
                 {waitingForOpponent
@@ -419,12 +489,15 @@ export default function RoomPage() {
         </section>
         <div />
       </div>
+      </>
     );
   }
 
   const lastLog = error ?? state.log.at(-1) ?? null;
 
   return (
+    <>
+    {overlays}
     <div className="screen">
       {topbar}
 
@@ -441,6 +514,8 @@ export default function RoomPage() {
             role={myTarget.ownerId === "ai" ? "AI'ın kelimesini tahmin ediyorsun" : "Rakibinin kelimesini tahmin ediyorsun"}
             guessesLabel="Tahminlerin"
             showJokerResults
+            hideTiles={state.mode === "match"}
+            scoreValue={match ? scoreValue(me!) : undefined}
             winText={state.phase === "finished" && iWon ? "Bildin!" : null}
           />
         )}
@@ -454,6 +529,8 @@ export default function RoomPage() {
             role="Senin kelimeni tahmin ediyor"
             knownWord={myWord}
             guessesLabel={`${opponent?.name ?? "Rakip"} tahminleri`}
+            hideTiles={state.mode === "match"}
+            scoreValue={match && opponent ? scoreValue(opponent) : undefined}
             winText={state.phase === "finished" && opponent && state.winnerIds.includes(opponent.id) ? "Bildi!" : null}
           />
         )}
@@ -531,5 +608,6 @@ export default function RoomPage() {
         />
       </footer>
     </div>
+    </>
   );
 }

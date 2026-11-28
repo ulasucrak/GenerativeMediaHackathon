@@ -11,6 +11,7 @@
  */
 import { nanoid } from "nanoid";
 import { DEFAULT_SETTINGS, EXTRA_TIME_MS, JOKERS, type GameSettings, type JokerStatus } from "../shared/types";
+import type { DrawingStyle } from "../shared/types";
 import type { BoardPublic, GameMode, GuessResult, JokerType, RoundPhase } from "../shared/types";
 import * as falApi from "./fal";
 import { DrawingJob } from "./drawing-job";
@@ -33,6 +34,7 @@ export interface BoardSpec {
   guesserIds: string[];
   /** Pre-started generation for this word, if any (see Room.pickWord). */
   job?: DrawingJob;
+  style?: DrawingStyle;
 }
 
 interface Board {
@@ -101,7 +103,10 @@ export class RoundEngine {
       ownerId: s.ownerId,
       word: s.word,
       guesserIds: s.guesserIds,
-      job: s.job && !s.job.error && s.job.stageCount === this.settings.stages ? s.job : new DrawingJob(s.word, this.settings.stages),
+      job:
+        s.job && !s.job.error && s.job.stageCount === this.settings.stages
+          ? s.job
+          : new DrawingJob(s.word, this.settings.stages, s.style ?? "doodle"),
       revealedCount: 0,
       guesses: [],
       solvedBy: [],
@@ -337,6 +342,7 @@ export class RoundEngine {
       totalStages: b.job.stages.length || STAGES_PER_WORD,
       readyCount: b.job.readyCount,
       genStatus: b.job.status,
+      levels: b.job.levels,
       wordPattern: b.word.trim().split(/\s+/).map((w) => [...w].length),
       guesses: b.guesses,
       word: finished ? b.word : undefined,

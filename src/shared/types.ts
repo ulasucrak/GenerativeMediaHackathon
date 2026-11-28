@@ -3,7 +3,33 @@
  * browser client. Keep this file free of Node- or DOM-only imports.
  */
 
-export type GameMode = "duel" | "party";
+/** duel: one round per word pick. party: AI picks, everyone guesses.
+ *  match: best-of series (Tur → Round) with the detail-ladder drawing (from tur-demo). */
+export type GameMode = "duel" | "party" | "match";
+
+/** Drawing styles: doodle = black line steps; ladder = line → shading → setting → color → pointer. */
+export type DrawingStyle = "doodle" | "ladder";
+
+/** Detail-ladder level names (tur-demo) and which levels are used for N rounds. */
+export const LEVEL_NAMES = ["Çizgi", "Gölge", "Ortam", "Renk", "İşaret"] as const;
+export const LADDER_LEVELS: Record<number, number[]> = { 1: [3], 2: [0, 3], 3: [0, 2, 3], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4] };
+
+export type MatchPhase = "turIntro" | "wordPick" | "playing" | "turEnd" | "matchEnd";
+
+export interface MatchPublic {
+  phase: MatchPhase;
+  turNo: number;
+  /** Tur wins per player id. */
+  wins: Record<string, number>;
+  winsNeeded: number;
+  maxTurs: number;
+  phaseStartedAt: number;
+  phaseEndsAt: number | null;
+  /** Players that locked their word in this tur. */
+  lockedIds: string[];
+  lastTur: { turNo: number; winnerId: string | null; solvedOwnerId: string | null; step: number } | null;
+  matchWinnerId: string | null;
+}
 
 export type JokerType =
   | "doubleGuess" // pure rule: +1 guess on the current drawing step
@@ -24,14 +50,20 @@ export interface GameSettings {
   /** Guesses per step (before jokers). */
   guessesPerStep: number;
   jokers: boolean;
+  /** Match mode: seconds to pick a word each tur. */
+  pickSeconds: number;
+  /** Match mode: tur wins needed (2 = best of 3). */
+  winsNeeded: number;
 }
 
-export const DEFAULT_SETTINGS: GameSettings = { stepSeconds: 10, stages: 5, guessesPerStep: 1, jokers: true };
+export const DEFAULT_SETTINGS: GameSettings = { stepSeconds: 10, stages: 5, guessesPerStep: 1, jokers: true, pickSeconds: 30, winsNeeded: 2 };
 
 export const SETTING_OPTIONS = {
   stepSeconds: [6, 8, 10, 15, 20, 30],
   stages: [3, 4, 5, 6],
   guessesPerStep: [1, 2, 3],
+  pickSeconds: [15, 30, 45, 60],
+  winsNeeded: [1, 2, 3],
 } as const;
 
 export function sanitizeSettings(input: Partial<GameSettings>, base: GameSettings = DEFAULT_SETTINGS): GameSettings {
@@ -42,6 +74,8 @@ export function sanitizeSettings(input: Partial<GameSettings>, base: GameSetting
     stages: input.stages === undefined ? base.stages : pick("stages", input.stages),
     guessesPerStep: input.guessesPerStep === undefined ? base.guessesPerStep : pick("guessesPerStep", input.guessesPerStep),
     jokers: input.jokers === undefined ? base.jokers : !!input.jokers,
+    pickSeconds: input.pickSeconds === undefined ? base.pickSeconds : pick("pickSeconds", input.pickSeconds),
+    winsNeeded: input.winsNeeded === undefined ? base.winsNeeded : pick("winsNeeded", input.winsNeeded),
   };
 }
 
@@ -94,6 +128,8 @@ export interface BoardPublic {
   readyCount: number;
   /** What the generator is doing right now (shown while waiting). */
   genStatus: string;
+  /** Level name per stage for the ladder style (e.g. "Gölge"); empty for doodles. */
+  levels: string[];
   /** Letters per word of the secret, e.g. "deniz feneri" -> [5, 6]. Drives the letter tiles. */
   wordPattern: number[];
   /** Wrong guesses so far, oldest first (capped). */
@@ -110,6 +146,10 @@ export interface RoomState {
   mode: GameMode;
   hostId: string;
   settings: GameSettings;
+  /** Present in match mode. */
+  match?: MatchPublic;
+  /** Server clock, so clients can correct countdowns. */
+  serverNow: number;
   players: PlayerPublic[];
   phase: RoundPhase;
   round: number;
@@ -147,6 +187,8 @@ export interface ClientToServerEvents {
   "round:joker": (p: { boardId: string; joker: JokerType }) => void;
   "round:next": () => void;
   "room:settings": (p: Partial<GameSettings>) => void;
+  /** Match mode: lock (or change) your word for this tur. */
+  "match:lock": (p: { word: string }) => void;
 }
 
 export interface ServerToClientEvents {

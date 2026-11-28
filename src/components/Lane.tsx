@@ -19,10 +19,14 @@ interface Props {
   winText?: string | null;
   /** Show hint joker results (only on the lane of the drawing you guess). */
   showJokerResults?: boolean;
+  /** Match mode follows tur-demo: no letter tiles (team decision). */
+  hideTiles?: boolean;
+  /** Number shown big in the header (tur wins in a match, points otherwise). */
+  scoreValue?: number;
 }
 
 /** One player's lane: header, AI notebook with step pips, letter tiles, guess chips. */
-export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel, winText, showJokerResults }: Props) {
+export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel, winText, showJokerResults, hideTiles, scoreValue }: Props) {
   const current = board.stages[board.stages.length - 1];
   const audio = useRef<HTMLAudioElement>(null);
   // Flash "Yeni parça!" when a new step appears (not on the first one).
@@ -42,7 +46,7 @@ export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel
           <div className="lane-name ellipsis">{isMe ? `Sen · ${player?.name ?? ""}` : player?.name ?? "AI"}</div>
           <div className="lane-role">{role}</div>
         </div>
-        <div className="lane-score">{player?.score ?? 0}</div>
+        <div className="lane-score">{scoreValue ?? player?.score ?? 0}</div>
       </div>
 
       <div className={flashKey ? "pad flash" : "pad"} key={flashKey}>
@@ -73,7 +77,13 @@ export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel
         )}
       </div>
 
-      <LetterTiles pattern={board.wordPattern} word={board.word ?? knownWord} open={finished} />
+      {hideTiles ? (
+        <div className="tiles">
+          {board.word || knownWord ? <span className="tile-word">{(board.word ?? knownWord)!.toLocaleUpperCase("tr")}</span> : null}
+        </div>
+      ) : (
+        <LetterTiles pattern={board.wordPattern} word={board.word ?? knownWord} open={finished} />
+      )}
 
       <div className="chips">
         {showJokerResults && board.hintText ? (

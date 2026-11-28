@@ -132,8 +132,20 @@ export function MobileLobby(p: MobileRoomProps) {
           </section>
         ) : (
           <section className="chunk m-card peach">
-            <h3>Parti modu</h3>
-            <p className="m-sub">Kelimeyi AI seçer, herkes aynı çizimi tahmin eder. Erken bilen daha çok puan alır.</p>
+            {state.mode === "match" ? (
+              <>
+                <h3>Maç modu · BO{state.settings.winsNeeded * 2 - 1}</h3>
+                <p className="m-sub">
+                  Her turda {state.settings.pickSeconds} sn içinde kelime seçersiniz. AI round round detaylandırarak çizer: çizgi, gölge,
+                  ortam, renk, işaret. {state.settings.winsNeeded} turu ilk alan kazanır.
+                </p>
+              </>
+            ) : (
+              <>
+                <h3>Parti modu</h3>
+                <p className="m-sub">Kelimeyi AI seçer, herkes aynı çizimi tahmin eder. Erken bilen daha çok puan alır.</p>
+              </>
+            )}
           </section>
         )}
 
@@ -176,10 +188,12 @@ export function MobileLobby(p: MobileRoomProps) {
       <footer className="m-dock">
         {p.isHost ? (
           <button className="btn m-wide" disabled={!p.canStart} onClick={p.onStart}>
-            Turu başlat
+            {state.mode === "match" ? "Maçı başlat" : "Turu başlat"}
           </button>
         ) : (
-          <div className="m-wait disp">{p.hostName} turu başlatacak</div>
+          <div className="m-wait disp">
+            {p.hostName} {state.mode === "match" ? "maçı" : "turu"} başlatacak
+          </div>
         )}
         <p className="m-status ellipsis">{status}</p>
       </footer>

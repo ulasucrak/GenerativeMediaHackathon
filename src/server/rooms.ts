@@ -3,10 +3,15 @@
  * TODO: move to Redis if we ever need more than one instance.
  */
 import { customAlphabet, nanoid } from "nanoid";
-import { DEFAULT_SETTINGS, sanitizeSettings, type GameMode, type GameSettings, type RoomState } from "../shared/types";
+import { DEFAULT_SETTINGS, sanitizeSettings, type GameMode, type GameSettings, type MatchPublic, type RoomState } from "../shared/types";
 import { REVEAL_INTERVAL_MS, RoundEngine, STAGES_PER_WORD, type BoardSpec } from "./round-engine";
 import { DrawingJob } from "./drawing-job";
 import * as falApi from "./fal";
+
+const TUR_INTRO_MS = 3500;
+const TUR_END_MS = 6000;
+/** Match: time to look at the revealed drawings before the curtain closes. */
+const REVEAL_HOLD_MS = 2500;
 
 const roomCode = customAlphabet("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 5);
 
@@ -36,7 +41,129 @@ export class Room {
   ) {}
 
   get maxPlayers(): number {
-    return this.mode === "duel" ? 2 : 30;
+    return this.mode === "party" ? 30 : 2;
+  }
+
+  /** Drawing style of this room's words. */
+  get style() {
+    return this.mode === "match" ? ("ladder" as const) : ("doodle" as const);
+  }
+
+  /* ------------------------------ match mode ------------------------------ */
+  // Best-of series ported from tur-demo: Tur intro → word pick (timed) → rounds
+  // (our round engine, ladder drawings) → curtain with score → next tur / match end.
+
+  match: MatchPublic | null = null;
+  private matchTimer: NodeJS.Timeout | null = null;
+
+  private setMatchPhase(phase: MatchPublic["phase"], ms: number | null, then?: () => void) {
+    if (!this.match) return;
+    if (this.matchTimer) clearTimeout(this.matchTimer);
+    const now = Date.now();
+    this.match = { ...this.match, phase, phaseStartedAt: now, phaseEndsAt: ms === null ? null : now + ms };
+    if (ms !== null && then) this.matchTimer = setTimeout(then, ms);
+    this.broadcast(this);
+  }
+
+  startMatch(): void {
+    if (this.mode !== "match" || this.players.size < 2) return;
+    this.engine?.dispose();
+    this.engine = null;
+    for (const p of this.players.values()) {
+      p.job?.cancel();
+      p.job = null;
+      p.pickedWord = null;
+    }
+    const wins = Object.fromEntries([...this.players.keys()].map((id) => [id, 0]));
+    this.match = {
+      phase: "turIntro",
+      turNo: 0,
+      wins,
+      winsNeeded: this.settings.winsNeeded,
+      maxTurs: this.settings.winsNeeded * 2 + 1,
+      phaseStartedAt: Date.now(),
+      phaseEndsAt: null,
+      lockedIds: [],
+      lastTur: null,
+      matchWinnerId: null,
+    };
+    this.nextTur();
+  }
+
+  private nextTur(): void {
+    if (!this.match) return;
+    this.engine?.dispose();
+    this.engine = null;
+    this.match = { ...this.match, turNo: this.match.turNo + 1, lockedIds: [] };
+    this.round = this.match.turNo;
+    this.phase = "lobby";
+    this.setMatchPhase("turIntro", TUR_INTRO_MS, () => {
+      this.phase = "picking";
+      this.setMatchPhase("wordPick", this.settings.pickSeconds * 1000, () => void this.beginTurRound());
+    });
+  }
+
+  /** Match: lock (or change) a word during the pick phase. */
+  lockWord(playerId: string, word: string): void {
+    if (this.match?.phase !== "wordPick") return;
+    const p = this.players.get(playerId);
+    const w = word.trim().slice(0, 40);
+    if (!p || !w) return;
+    if (w !== p.pickedWord) {
+      p.pickedWord = w;
+      p.job?.cancel();
+      p.job = new DrawingJob(w, this.settings.stages, this.style);
+    }
+    const locked = new Set(this.match.lockedIds);
+    locked.add(playerId);
+    this.match = { ...this.match, lockedIds: [...locked] };
+    this.broadcast(this);
+    if ([...this.players.keys()].every((id) => locked.has(id))) void this.beginTurRound();
+  }
+
+  private async beginTurRound(): Promise<void> {
+    if (!this.match || this.match.phase !== "wordPick") return;
+    if (this.matchTimer) clearTimeout(this.matchTimer);
+    this.match = { ...this.match, phase: "playing", phaseStartedAt: Date.now(), phaseEndsAt: null };
+    // Anyone who didn't pick in time gets a suggested word.
+    for (const p of this.players.values()) {
+      if (p.pickedWord) continue;
+      const [w] = await falApi.suggestWords(1).catch(() => ["kedi"]);
+      p.pickedWord = w;
+      p.job = new DrawingJob(w, this.settings.stages, this.style);
+    }
+    await this.startRound(true);
+  }
+
+  private onEngineChange(): void {
+    const e = this.engine;
+    if (this.match && this.match.phase === "playing" && e?.phase === "finished") {
+      const winnerId = e.winnerIds[0] ?? null;
+      const wins = { ...this.match.wins };
+      if (winnerId) wins[winnerId] = (wins[winnerId] ?? 0) + 1;
+      const solved = e.publicBoards().find((b) => b.solvedBy === winnerId);
+      const lastTur = {
+        turNo: this.match.turNo,
+        winnerId,
+        solvedOwnerId: solved && solved.ownerId !== "ai" ? solved.ownerId : null,
+        step: solved?.revealedCount ?? 0,
+      };
+      const champ = Object.entries(wins).find(([, n]) => n >= this.match!.winsNeeded)?.[0] ?? null;
+      const over = !!champ || this.match.turNo >= this.match.maxTurs;
+      let matchWinnerId = champ;
+      if (over && !champ) {
+        const sorted = Object.entries(wins).sort((a, b) => b[1] - a[1]);
+        matchWinnerId = sorted.length > 1 && sorted[0][1] > sorted[1][1] ? sorted[0][0] : null;
+      }
+      this.match = { ...this.match, wins, lastTur, matchWinnerId: over ? matchWinnerId : null };
+      // Let players see the revealed drawings for a moment, then close the curtain.
+      setTimeout(() => {
+        if (!this.match || this.match.lastTur?.turNo !== lastTur.turNo) return;
+        if (over) this.setMatchPhase("matchEnd", null);
+        else this.setMatchPhase("turEnd", TUR_END_MS, () => this.nextTur());
+      }, REVEAL_HOLD_MS);
+    }
+    this.broadcast(this);
   }
 
   addPlayer(name: string, socketId: string, existingId?: string): Player | null {
@@ -57,6 +184,7 @@ export class Room {
   }
 
   pickWord(playerId: string, word: string): void {
+    if (this.mode === "match") return this.lockWord(playerId, word);
     const p = this.players.get(playerId);
     if (!p || (this.phase !== "lobby" && this.phase !== "picking")) return;
     const w = word.trim().slice(0, 40) || null;
@@ -64,7 +192,7 @@ export class Room {
     p.pickedWord = w;
     // Start drawing right away so the chain is (mostly) ready when the round starts.
     p.job?.cancel();
-    p.job = w ? new DrawingJob(w, this.settings.stages) : null;
+    p.job = w ? new DrawingJob(w, this.settings.stages, this.style) : null;
     this.phase = "picking";
     this.broadcast(this);
   }
@@ -79,7 +207,7 @@ export class Room {
       for (const p of this.players.values()) {
         if (!p.pickedWord) continue;
         p.job?.cancel();
-        p.job = new DrawingJob(p.pickedWord, next.stages);
+        p.job = new DrawingJob(p.pickedWord, next.stages, this.style);
       }
     }
     this.broadcast(this);
@@ -87,22 +215,24 @@ export class Room {
 
   canStart(): boolean {
     const ps = [...this.players.values()];
+    if (this.mode === "match") return ps.length === 2;
     if (this.mode === "duel") return ps.length === 2 && ps.every((p) => p.pickedWord);
     return ps.length >= 1;
   }
 
-  async startRound(): Promise<void> {
+  async startRound(fromMatch = false): Promise<void> {
+    if (this.mode === "match" && !fromMatch) return this.startMatch();
     if (!this.canStart() || (this.engine && this.engine.phase !== "finished")) return;
     this.engine?.dispose();
     this.round++;
     const ps = [...this.players.values()];
 
     let specs: BoardSpec[];
-    if (this.mode === "duel") {
+    if (this.mode !== "party") {
       const [a, b] = ps;
       specs = [
-        { ownerId: a.id, word: a.pickedWord!, guesserIds: [b.id], job: a.job ?? undefined },
-        { ownerId: b.id, word: b.pickedWord!, guesserIds: [a.id], job: b.job ?? undefined },
+        { ownerId: a.id, word: a.pickedWord!, guesserIds: [b.id], job: a.job ?? undefined, style: this.style },
+        { ownerId: b.id, word: b.pickedWord!, guesserIds: [a.id], job: b.job ?? undefined, style: this.style },
       ];
     } else {
       const [word] = await falApi.suggestWords(1);
@@ -110,10 +240,10 @@ export class Room {
     }
 
     this.engine = new RoundEngine(
-      this.mode,
+      this.mode === "party" ? "party" : "duel",
       specs,
       {
-      onChange: () => this.broadcast(this),
+      onChange: () => this.onEngineChange(),
       onLog: (line) => this.pushLog(line),
       onScore: (pid, pts) => {
         const p = this.players.get(pid);
@@ -159,6 +289,8 @@ export class Room {
       winnerIds: e?.winnerIds ?? [],
       nextRevealAt: e?.nextRevealAt ?? null,
       log: this.log,
+      match: this.match ?? undefined,
+      serverNow: Date.now(),
     };
   }
 }

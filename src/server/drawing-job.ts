@@ -9,7 +9,7 @@
  * an honest countdown instead of freezing.
  */
 import { mkdir, writeFile } from "node:fs/promises";
-import type { DrawingStage } from "../shared/types";
+import { LADDER_LEVELS, LEVEL_NAMES, type DrawingStage, type DrawingStyle } from "../shared/types";
 import * as falApi from "./fal";
 import { fetchImage } from "./stroke-guard";
 import { buildStages, keptShare } from "./stage-builder";
@@ -36,9 +36,13 @@ export class DrawingJob {
   private stepStartedAt = Date.now();
   private stepDurations: number[] = [];
 
+  /** Level name per stage (ladder style only). */
+  levels: string[] = [];
+
   constructor(
     readonly word: string,
     readonly stageCount: number,
+    readonly style: DrawingStyle = "doodle",
   ) {
     void this.run();
   }
@@ -91,6 +95,7 @@ export class DrawingJob {
     const dir = `.logs/frames/${new Date().toISOString().replace(/[:.]/g, "-")}-${this.word.replace(/\s+/g, "-")}`;
     const rel = () => Date.now() - t0;
     try {
+      if (this.style === "ladder") return await this.runLadder(t0);
       // 1. Plan: one iconic depiction + parts ordered least → most revealing.
       this.plan = MODE === "simple" ? await falApi.planSimple(this.word, this.stageCount) : await falApi.planDrawing(this.word, this.stageCount);
       if (this.cancelled) return;
@@ -237,6 +242,40 @@ export class DrawingJob {
     if (SAVE_FRAMES) await writeFile(`${dir}/timeline.json`, JSON.stringify({ plan, timeline: this.timeline }, null, 2)).catch(() => {});
     jobTimelines.push(this.timeline);
     if (jobTimelines.length > 50) jobTimelines.shift();
+  }
+
+  /** Detail ladder (match mode): line → shading → setting → color → pointer, each on the previous image. */
+  private async runLadder(t0: number): Promise<void> {
+    const rel = () => Date.now() - t0;
+    const lv = LADDER_LEVELS[Math.min(5, Math.max(1, this.stageCount))];
+    this.levels = lv.map((i) => LEVEL_NAMES[i]);
+    const plan = await falApi.planLadder(this.word);
+    if (this.cancelled) return;
+    this.timeline.planMs = rel();
+    const labels = falApi.ladderPartLabels(plan);
+    this.log(`ladder plan ${(rel() / 1000).toFixed(1)}s: ${labels.join(" → ")}`);
+    this.stages = lv.map((level, index) => ({ index, partLabel: labels[level], imageUrl: null }));
+    this.status = "Çiziliyor…";
+    this.emit();
+    let prev: string | null = null;
+    for (const [index, level] of lv.entries()) {
+      if (this.cancelled) return;
+      const start = rel();
+      this.stepStartedAt = Date.now();
+      const url = await falApi.ladderStep(prev, level, plan);
+      if (this.cancelled) return;
+      this.stages[index].imageUrl = url;
+      prev = url;
+      const ms = rel() - start;
+      this.stepDurations.push(ms);
+      this.timeline.steps[index] = { index, part: labels[level], startMs: start, endMs: rel(), attempts: [], url };
+      this.log(`ladder ${LEVEL_NAMES[level]} ${(ms / 1000).toFixed(1)}s`);
+      this.status = `Çiziliyor… ${index + 1}/${lv.length}`;
+      this.emit();
+    }
+    this.timeline.readyMs = rel();
+    this.status = "Hazır";
+    jobTimelines.push(this.timeline);
   }
 
   private async runMock(): Promise<void> {

@@ -81,17 +81,32 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
   return (
     <div className={`m-screen m-round${p.keyboard ? " kb" : ""}`}>
       <header className="m-top m-top-round">
-        <ScoreChip player={me} me />
+        <ScoreChip player={me} me value={state.match?.wins[me?.id ?? ""]} />
         <div className="m-center">
           {state.phase === "revealing" ? (
-            <StepTimer until={state.nextRevealAt} label={allDone ? "Son süre" : `Adım ${step}/${total}`} />
+            <StepTimer until={state.nextRevealAt} label={allDone ? "Son süre" : `${state.mode === "match" ? "Round" : "Adım"} ${step}/${total}`} />
           ) : (
             <span className="pill m-pill">{finished ? `Tur ${Math.max(1, state.round)} bitti` : "Çiziliyor…"}</span>
           )}
         </div>
-        {state.mode === "duel" ? <ScoreChip player={opponent} /> : <span className="pill m-pill">Tur {Math.max(1, state.round)}</span>}
+        {state.mode !== "party" ? (
+          <ScoreChip player={opponent} value={state.match?.wins[opponent?.id ?? ""]} />
+        ) : (
+          <span className="pill m-pill">Tur {Math.max(1, state.round)}</span>
+        )}
         <MuteButton muted={p.muted} toggle={p.toggleMute} />
       </header>
+      {/* Tur / round strip (from tur-demo's top bar) */}
+      <div className="m-subbar">
+        <span className="pill m-pill tur">Tur {state.match?.turNo ?? Math.max(1, state.round)}</span>
+        {myTarget && myTarget.revealedCount > 0 && (
+          <span className="pill m-pill level">
+            {state.mode === "match" ? "Round" : "Adım"} {myTarget.revealedCount}/{myTarget.totalStages}
+            {myTarget.levels[myTarget.revealedCount - 1] ? ` · ${myTarget.levels[myTarget.revealedCount - 1]}` : ""}
+          </span>
+        )}
+        {state.match && <span className="m-subbar-score">BO{state.match.winsNeeded * 2 - 1}</span>}
+      </div>
 
       <div className="m-stage">
         {big && <BigBoard key={big.id} board={big} {...boardInfo(big)} />}
@@ -221,13 +236,13 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
   );
 }
 
-function ScoreChip({ player, me = false }: { player: PlayerPublic | undefined; me?: boolean }) {
+function ScoreChip({ player, me = false, value }: { player: PlayerPublic | undefined; me?: boolean; value?: number }) {
   return (
     <div className={`m-score${me ? " me" : ""}`}>
       <Avatar seed={player?.id ?? "ai"} size={30} me={me} />
       <span className="m-score-col">
         <span className="m-score-name ellipsis">{me ? "Sen" : (player?.name ?? "Rakip")}</span>
-        <b>{player?.score ?? 0}</b>
+        <b>{value ?? player?.score ?? 0}</b>
       </span>
     </div>
   );
@@ -276,7 +291,12 @@ function BigBoard({ board, color, role, knownWord, win }: BoardInfo) {
         )}
       </div>
       <div className="m-tiles" style={{ "--n": letters } as React.CSSProperties}>
-        <LetterTiles pattern={board.wordPattern} word={board.word ?? knownWord} open={!!board.word} />
+        {board.levels.length ? (
+          // Match mode (ladder drawings): no letter tiles, just the word once known.
+          (board.word ?? knownWord) && <span className="tile-word">{(board.word ?? knownWord)!.toLocaleUpperCase("tr")}</span>
+        ) : (
+          <LetterTiles pattern={board.wordPattern} word={board.word ?? knownWord} open={!!board.word} />
+        )}
       </div>
       {board.guesses.length > 0 && (
         <div className="chips m-chips">

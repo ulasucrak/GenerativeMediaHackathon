@@ -1,0 +1,113 @@
+/* Between-round scenes, match pick and scoreboard (ported from tur-demo, Pastel Arena tokens). */
+
+/* ---------- scoreboard (top bar) ---------- */
+.scoreboard { display: inline-flex; align-items: center; gap: 10px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 999px; box-shadow: 0 4px 0 var(--ink); padding: 3px 10px; min-width: 0; }
+.scoreboard.compact { gap: 6px; padding: 2px 8px; box-shadow: 0 3px 0 var(--ink); }
+.sb-side { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.sb-name { font-family: var(--disp); font-weight: 600; font-size: 15px; max-width: 90px; }
+.sb-nums { display: inline-flex; align-items: baseline; gap: 6px; font-family: var(--disp); font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; }
+.scoreboard.compact .sb-nums { font-size: 18px; }
+.sb-nums span { color: var(--muted); font-size: 16px; }
+.scoreboard.many { gap: 8px; }
+.sb-mini { display: inline-flex; align-items: center; gap: 4px; font-family: var(--disp); font-weight: 700; }
+.pill.level { background: var(--lilac); }
+.pill.tur { background: var(--butter); }
+
+/* ---------- intro overlays ---------- */
+.intro-overlay {
+  --dur: 3000ms; --delay: 0ms;
+  position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 24px;
+  background: color-mix(in srgb, var(--bg) 90%, transparent); pointer-events: none;
+  animation: overlay-fade var(--dur) linear var(--delay) both;
+}
+.intro-overlay.soft { background: color-mix(in srgb, var(--bg) 55%, transparent); }
+.intro-title {
+  font-family: var(--disp); font-weight: 700; font-size: clamp(64px, 14vw, 140px); line-height: 1;
+  display: grid; justify-items: center; color: var(--butter);
+  -webkit-text-stroke: 4px #2a2140; paint-order: stroke fill; text-shadow: 0 8px 0 #2a2140;
+}
+.intro-title small { font-size: 0.3em; -webkit-text-stroke: 0; color: #2a2140; text-shadow: none; margin-top: 8px; background: var(--lilac); border: 3px solid #2a2140; border-radius: 999px; padding: 2px 16px; box-shadow: 0 4px 0 #2a2140; }
+.intro-title.small-fly { font-size: clamp(48px, 9vw, 96px); }
+.fly { animation: fly-up var(--dur) cubic-bezier(0.5, 0, 0.3, 1) var(--delay) both; }
+.pop { animation: pop-hold var(--dur) ease var(--delay) both; }
+@keyframes overlay-fade { 0% { opacity: 0; } 8%, 82% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fly-up {
+  0% { transform: scale(0.4); opacity: 0; }
+  12% { transform: scale(1.08); opacity: 1; }
+  18%, 78% { transform: scale(1); opacity: 1; }
+  100% { transform: translateY(-40vh) scale(0.25); opacity: 0; }
+}
+@keyframes pop-hold { 0%, 10% { transform: translateY(20px); opacity: 0; } 22%, 75% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+.versus { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 18px; }
+.versus-item { display: flex; align-items: center; gap: 18px; }
+.versus-player { display: grid; justify-items: center; gap: 6px; font-family: var(--disp); font-weight: 600; font-size: 20px; color: var(--on-bg); }
+.versus-score { font-family: var(--disp); font-size: 40px; line-height: 1; color: #2a2140; background: var(--paper); border: 3px solid #2a2140; border-radius: 14px; padding: 0 14px; box-shadow: 0 4px 0 #2a2140; }
+.vs-badge { font-family: var(--disp); font-weight: 700; font-size: 28px; color: #2a2140; background: var(--gum); border: 3px solid #2a2140; border-radius: 14px; box-shadow: 0 4px 0 #2a2140; padding: 2px 12px; transform: rotate(-8deg); }
+
+/* ---------- curtain ---------- */
+.curtain { position: fixed; inset: 0; z-index: 50; pointer-events: none; overflow: clip; }
+.curtain.closed { pointer-events: auto; }
+.drape {
+  position: absolute; top: 0; bottom: 0; width: 51%;
+  background: repeating-linear-gradient(90deg, #f59ab9 0 10px, var(--gum) 10px 38px, #ffcfe0 38px 46px, var(--gum) 46px 62px);
+  border-bottom: 6px solid #2a2140;
+  transition: transform 0.9s cubic-bezier(0.7, 0, 0.3, 1);
+}
+.drape.left { left: 0; transform: translateX(-102%); border-right: 4px solid #2a2140; }
+.drape.right { right: 0; transform: translateX(102%); border-left: 4px solid #2a2140; }
+.curtain.closed .drape { transform: none; }
+.valance {
+  position: absolute; top: 0; left: 0; right: 0; height: 46px;
+  background: radial-gradient(circle at 30px -6px, var(--butter) 33px, #2a2140 34px, #2a2140 36px, transparent 37px) 0 0 / 60px 46px repeat-x;
+  transform: translateY(-110%); transition: transform 0.6s ease;
+}
+.curtain.closed .valance { transform: none; }
+.curtain-card {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(520px, calc(100% - 32px)); max-height: calc(100% - 80px); overflow-y: auto;
+  padding: 24px 22px; display: grid; gap: 14px; justify-items: center; text-align: center;
+  animation: card-in 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) 0.6s both;
+}
+@keyframes card-in { from { transform: translate(-50%, -30%) scale(0.8); opacity: 0; } }
+.curtain-title { font-size: clamp(30px, 6vw, 44px); }
+.curtain-sub { font-family: var(--disp); font-weight: 600; font-size: 18px; }
+.final-score { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
+.fs-item { display: flex; align-items: center; gap: 14px; }
+.fs-dash { font-family: var(--disp); font-size: 32px; color: var(--muted); }
+.fs-player { display: grid; justify-items: center; gap: 4px; font-family: var(--disp); font-weight: 600; padding: 8px 12px; border-radius: 16px; border: 3px solid transparent; }
+.fs-player b { font-size: 36px; line-height: 1; }
+.fs-player.won, .fs-player.champ { background: var(--butter); border-color: var(--ink); box-shadow: 0 4px 0 var(--ink); }
+.revealed { list-style: none; margin: 0; padding: 0; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.revealed li { display: grid; gap: 2px; border: 2px solid var(--ink); border-radius: 12px; padding: 6px 12px; background: var(--mint); color: #2a2140; }
+.revealed li span { font-size: 12px; }
+.revealed li b { font-family: var(--disp); font-size: 18px; letter-spacing: 1px; }
+.next-bar { display: grid; gap: 6px; width: min(320px, 80%); justify-items: center; font-family: var(--disp); font-weight: 600; }
+.next-bar .timer-bar { width: 100%; }
+.trophy { animation: pop 500ms cubic-bezier(.3,1.6,.5,1); }
+.peek-close { position: fixed; z-index: 55; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
+
+/* ---------- match word pick ---------- */
+.matchpick { min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 8px 0; color: var(--on-bg); }
+.matchpick .card { color: var(--ink); width: min(560px, 100%); }
+.matchpick-title { font-size: clamp(36px, 6vh, 56px); color: var(--on-bg); }
+.pick-timer { display: flex; align-items: center; gap: 10px; width: min(560px, 100%); font-family: var(--disp); color: var(--on-bg); }
+.pick-timer .timer-bar { flex: 1; height: 14px; }
+.timer-bar.red span { background: #ff6b6b; }
+.pick-timer.urgent b { color: #ff6b6b; animation: throb 1s ease-in-out infinite; }
+.locked-card { align-items: center; text-align: center; }
+.locked-word { font-family: var(--disp); font-weight: 700; font-size: 34px; letter-spacing: 2px; }
+.lock-status { list-style: none; margin: 0; padding: 0; display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.lock-status li { display: inline-flex; align-items: center; gap: 8px; font-family: var(--disp); font-weight: 600; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); border-radius: 999px; padding: 4px 10px 4px 4px; }
+.pill.lock { font-size: 13px; padding: 1px 8px; border-width: 2px; }
+.pill.lock.on { background: var(--mint); }
+.center { text-align: center; }
+
+@media (max-width: 700px) {
+  .sb-name { display: none; }
+  .curtain-card { padding: 18px 14px; }
+  .fs-player b { font-size: 28px; }
+  .matchpick { padding: 8px 4px; }
+}
+.tile-word { font-family: var(--disp); font-weight: 700; font-size: clamp(18px, 3vh, 26px); letter-spacing: 2px; color: #2a2140; background: var(--butter); border: 3px solid #2a2140; border-radius: 12px; padding: 0 14px; box-shadow: 0 3px 0 #2a2140; }
+.curtain .drape, .curtain .valance { z-index: 1; }
+.curtain .curtain-card { z-index: 2; position: absolute; }

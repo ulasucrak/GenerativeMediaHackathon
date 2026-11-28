@@ -23,7 +23,7 @@ export function registerSocketHandlers(io: IO): void {
     };
 
     socket.on("room:create", ({ name, mode }, ack) => {
-      const r = rooms.create(mode === "party" ? "party" : "duel");
+      const r = rooms.create(mode === "party" || mode === "match" ? mode : "duel");
       const p = r.addPlayer(name, socket.id)!;
       join(r, p.id);
       ack({ ok: true, code: r.code, playerId: p.id });
@@ -61,8 +61,13 @@ export function registerSocketHandlers(io: IO): void {
       room.updateSettings(patch ?? {});
     });
 
+    socket.on("match:lock", ({ word }) => {
+      if (room && playerId) room.lockWord(playerId, word);
+    });
+
     socket.on("round:next", () => {
       if (!room || playerId !== room.hostId) return;
+      if (room.mode === "match") return room.startMatch(); // rematch
       room.engine?.dispose();
       room.engine = null;
       room.phase = "lobby";
