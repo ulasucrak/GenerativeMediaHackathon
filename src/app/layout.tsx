@@ -6,7 +6,7 @@ import "./edu.css";
 
 export const metadata: Metadata = {
   title: "Çizbil",
-  description: "AI çiziyor, sen tahmin et. fal ile adım adım çizilen kelimeleri rakibinden önce bil.",
+  description: "Çizmesi bizden, bilmesi sizden. fal ile adım adım çizilen kelimeleri rakibinden önce bil.",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-visual" };

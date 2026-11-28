@@ -151,7 +151,7 @@ export function MobileLobby(p: MobileRoomProps & { keyboard: boolean }) {
           <section className="chunk m-card peach">
             {state.mode === "match" ? (
               <>
-                <h3>Düello serisi · BO{state.settings.winsNeeded * 2 - 1}</h3>
+                <h3>Düello · {state.settings.winsNeeded * 2 - 1} turluk maç</h3>
                 <p className="m-sub">
                   Her turda {state.settings.pickSeconds} sn içinde kelime seçersiniz. AI kelimeyi düellodaki gibi parça parça çizer.{" "}
                   {state.settings.winsNeeded} turu ilk alan kazanır.

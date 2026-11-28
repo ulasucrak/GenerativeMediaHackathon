@@ -38,7 +38,7 @@ export function SettingsPanel({
   return (
     <div className="settings">
       <strong className="disp">Ayarlar{editable ? "" : " (oda sahibi değiştirir)"}</strong>
-      {(mode === "duel" || mode === "match") && seg("winsNeeded", "Seri", (v) => (v === 1 ? "Tek tur" : `BO${v * 2 - 1}`))}
+      {(mode === "duel" || mode === "match") && seg("winsNeeded", "Tur sayısı", (v) => (v === 1 ? "Tek tur" : `${v * 2 - 1} turluk maç`))}
       {mode === "match" && seg("pickSeconds", "Kelime seçme (sn)")}
       {seg("stepSeconds", "Adım süresi (sn)")}
       {seg("stages", "Parça sayısı")}

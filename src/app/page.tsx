@@ -51,7 +51,7 @@ export default function Home() {
         <div className="logo">Çizbil</div>
         <Avatar seed="logo-right" avatar="frog" size={56} />
       </div>
-      <p className="disp" style={{ fontSize: 20, marginTop: -12 }}>AI çiziyor, sen tahmin et.</p>
+      <p className="disp" style={{ fontSize: 20, marginTop: -12 }}>Çizmesi bizden, bilmesi sizden.</p>
 
       <div className="chunk card butter" style={{ width: "min(920px, 100%)" }}>
         <label className="disp" htmlFor="name">İsmin ve avatarın</label>
@@ -65,7 +65,7 @@ export default function Home() {
           <p>Ekranında QR kod çıkar, arkadaşın telefonuyla okutup katılır.</p>
           <div className="mode-list" style={{ marginTop: "auto" }}>
             <button className="btn" onClick={() => create("duel")}>Düello (1v1)</button>
-            <span className="mode-note">İki kişi birbirinin kelimesini tahmin eder. Tek tur, BO3 ya da BO5 lobide seçilir.</span>
+            <span className="mode-note">İki kişi birbirinin kelimesini tahmin eder. Tek tur, 3 turluk ya da 5 turluk maç lobide seçilir.</span>
             <button className="btn white" onClick={() => create("party")}>Parti (grup)</button>
             <span className="mode-note">Kelimeyi AI seçer, herkes aynı çizimi tahmin eder. 2 ile 30 kişi arası.</span>
           </div>

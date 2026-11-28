@@ -440,7 +440,7 @@ export default function RoomPage() {
         {inRound && myTarget ? (
           <span className="pill level">Adım {Math.max(1, myTarget.revealedCount)}</span>
         ) : (
-          <span className="pill">{state.mode === "duel" ? "Düello" : state.mode === "match" ? `Düello · BO${state.settings.winsNeeded * 2 - 1}` : state.mode === "edu" ? "Eğitim" : "Parti"}</span>
+          <span className="pill">{state.mode === "duel" ? "Düello" : state.mode === "match" ? `Düello · ${state.settings.winsNeeded * 2 - 1} turluk maç` : state.mode === "edu" ? "Eğitim" : "Parti"}</span>
         )}
       </div>
       <div className="row">
@@ -553,7 +553,7 @@ export default function RoomPage() {
             </div>
           ) : state.mode === "match" ? (
             <div className="chunk card peach">
-              <h3>Düello serisi · BO{state.settings.winsNeeded * 2 - 1}</h3>
+              <h3>Düello · {state.settings.winsNeeded * 2 - 1} turluk maç</h3>
               <p>
                 Her turda ikiniz de {state.settings.pickSeconds} saniyede bir kelime seçersiniz. AI kelimeyi düellodaki gibi
                 parça parça çizer. Rakibinin kelimesini ilk bilen turu alır.

@@ -112,7 +112,7 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
             Adım {myTarget.revealedCount}/{myTarget.totalStages}
           </span>
         )}
-        {state.match && <span className="m-subbar-score">BO{state.match.winsNeeded * 2 - 1}</span>}
+        {state.match && <span className="m-subbar-score">{state.match.winsNeeded * 2 - 1} turluk maç</span>}
       </div>
 
       <div className="m-stage">
