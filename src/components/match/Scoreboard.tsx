@@ -23,7 +23,7 @@ export function Scoreboard({
     return (
       <div className={`scoreboard${compact ? " compact" : ""}`} aria-label="Skor">
         <span className="sb-side">
-          <Avatar seed={a.id} size={compact ? 26 : 32} me={a.id === meId} />
+          <Avatar seed={a.id} avatar={a.avatar} size={compact ? 26 : 32} me={a.id === meId} />
           {!compact && <span className="sb-name ellipsis">{a.id === meId ? "Sen" : a.name}</span>}
         </span>
         <span className="sb-nums">
@@ -33,7 +33,7 @@ export function Scoreboard({
         </span>
         <span className="sb-side right">
           {!compact && <span className="sb-name ellipsis">{b.id === meId ? "Sen" : b.name}</span>}
-          <Avatar seed={b.id} size={compact ? 26 : 32} me={b.id === meId} />
+          <Avatar seed={b.id} avatar={b.avatar} size={compact ? 26 : 32} me={b.id === meId} />
         </span>
       </div>
     );
@@ -45,7 +45,7 @@ export function Scoreboard({
         .slice(0, compact ? 3 : 5)
         .map((p) => (
           <span key={p.id} className="sb-mini">
-            <Avatar seed={p.id} size={24} me={p.id === meId} />
+            <Avatar seed={p.id} avatar={p.avatar} size={24} me={p.id === meId} />
             <b>{value(p)}</b>
           </span>
         ))}

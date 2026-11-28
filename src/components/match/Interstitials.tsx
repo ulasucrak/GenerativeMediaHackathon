@@ -43,7 +43,7 @@ function TurIntro({ state }: Props) {
           <div className="versus-item" key={pl.id}>
             {i > 0 && <span className="vs-badge">VS</span>}
             <div className="versus-player">
-              <Avatar seed={pl.id} size={76} />
+              <Avatar seed={pl.id} avatar={pl.avatar} size={76} />
               <span>{pl.name}</span>
               <b className="versus-score">{winsOf(state, pl)}</b>
             </div>
@@ -132,7 +132,7 @@ function Curtain({ state, playerId, isHost, onNext, onLeave }: Props) {
                 <div className="fs-item" key={pl.id}>
                   {i > 0 && players.length === 2 && <span className="fs-dash">–</span>}
                   <div className={`fs-player${pl.id === winnerId && !matchEnd ? " won" : ""}${pl.id === m?.matchWinnerId ? " champ" : ""}`}>
-                    <Avatar seed={pl.id} size={60} me={pl.id === me?.id} />
+                    <Avatar seed={pl.id} avatar={pl.avatar} size={60} me={pl.id === me?.id} />
                     <span>{pl.name}</span>
                     <b>{winsOf(state, pl)}</b>
                   </div>

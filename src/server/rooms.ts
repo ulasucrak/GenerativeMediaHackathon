@@ -18,6 +18,7 @@ const roomCode = customAlphabet("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 5);
 interface Player {
   id: string;
   name: string;
+  avatar: string | null;
   socketId: string | null;
   score: number;
   pickedWord: string | null;
@@ -188,14 +189,17 @@ export class Room {
     this.broadcast(this);
   }
 
-  addPlayer(name: string, socketId: string, existingId?: string): Player | null {
+  addPlayer(name: string, socketId: string, existingId?: string, avatar?: string): Player | null {
+    // Only a well-formed avatar code is kept ("color.eyes.mouth").
+    const picked = typeof avatar === "string" && /^[0-5]\.[0-2]\.[0-2]$/.test(avatar) ? avatar : null;
     const existing = existingId ? this.players.get(existingId) : undefined;
     if (existing) {
       existing.socketId = socketId;
+      if (picked) existing.avatar = picked;
       return existing;
     }
     if (this.players.size >= this.maxPlayers) return null;
-    const p: Player = { id: nanoid(10), name: name.slice(0, 24) || "Oyuncu", socketId, score: 0, pickedWord: null, job: null };
+    const p: Player = { id: nanoid(10), name: name.slice(0, 24) || "Oyuncu", avatar: picked, socketId, score: 0, pickedWord: null, job: null };
     this.players.set(p.id, p);
     if (!this.hostId) this.hostId = p.id;
     return p;
@@ -335,6 +339,7 @@ export class Room {
       players: [...this.players.values()].map((p) => ({
         id: p.id,
         name: p.name,
+        avatar: p.avatar,
         connected: p.socketId !== null,
         score: p.score,
         hasPickedWord: !!p.pickedWord,

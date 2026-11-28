@@ -40,7 +40,7 @@ export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel
   return (
     <section className={`lane chunk ${color}`}>
       <div className="lane-head">
-        <Avatar seed={player?.id ?? "ai"} me={isMe} size={44} />
+        <Avatar seed={player?.id ?? "ai"} avatar={player?.avatar} me={isMe} size={44} />
         <div className="ellipsis">
           <div className="lane-name ellipsis">{isMe ? `Sen · ${player?.name ?? ""}` : player?.name ?? "AI"}</div>
           <div className="lane-role">{role}</div>

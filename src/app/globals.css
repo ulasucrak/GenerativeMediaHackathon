@@ -75,6 +75,17 @@ p { margin: 0; }
 .page { min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px 16px; }
 .logo { font-family: var(--disp); font-weight: 700; font-size: clamp(36px, 7vh, 64px); color: var(--on-bg); letter-spacing: -0.5px; }
 .logo-sm { font-family: var(--disp); font-weight: 700; font-size: 24px; color: var(--on-bg); }
+/* avatar picker (next to the name field) */
+.avatar-picker { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+@media (max-width: 760px) { .face { width: 40px; height: 40px; } .swatch { width: 30px; height: 30px; } }
+.avatar-preview { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; }
+.avatar-preview .btn { height: 32px; font-size: 14px; padding: 0 10px; box-shadow: 0 3px 0 var(--ink); }
+.avatar-options { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1 1 170px; }
+.avatar-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatch { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--ink); cursor: pointer; padding: 0; }
+.swatch.on { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink); }
+.face { width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; padding: 0; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 12px; cursor: pointer; }
+.face.on { background: var(--lilac); box-shadow: 0 3px 0 var(--ink); }
 .home-grid { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); width: min(920px, 100%); }
 .card { padding: 22px; display: flex; flex-direction: column; gap: 14px; }
 .card.peach { background: var(--peach); }

@@ -66,7 +66,7 @@ export function MobileLobby(p: MobileRoomProps & { keyboard: boolean }) {
           </div>
           {state.players.map((pl) => (
             <div key={pl.id} className="player-row m-player">
-              <Avatar seed={pl.id} me={pl.id === playerId} size={32} />
+              <Avatar seed={pl.id} avatar={pl.avatar} me={pl.id === playerId} size={32} />
               <span className="ellipsis">
                 {pl.name}
                 {pl.id === playerId && " (sen)"}

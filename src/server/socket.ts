@@ -22,17 +22,17 @@ export function registerSocketHandlers(io: IO): void {
       broadcast(r);
     };
 
-    socket.on("room:create", ({ name, mode }, ack) => {
+    socket.on("room:create", ({ name, mode, avatar }, ack) => {
       const r = rooms.create(mode === "party" || mode === "match" ? mode : "duel");
-      const p = r.addPlayer(name, socket.id)!;
+      const p = r.addPlayer(name, socket.id, undefined, avatar)!;
       join(r, p.id);
       ack({ ok: true, code: r.code, playerId: p.id });
     });
 
-    socket.on("room:join", ({ code, name, playerId: existing }, ack) => {
+    socket.on("room:join", ({ code, name, playerId: existing, avatar }, ack) => {
       const r = rooms.get(code);
       if (!r) return ack({ ok: false, error: "Oda bulunamadı" });
-      const p = r.addPlayer(name, socket.id, existing);
+      const p = r.addPlayer(name, socket.id, existing, avatar);
       if (!p) return ack({ ok: false, error: "Oda dolu" });
       join(r, p.id);
       ack({ ok: true, playerId: p.id });

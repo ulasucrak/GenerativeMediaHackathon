@@ -120,7 +120,7 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
           <div className="m-party-scores">
             {standings.slice(0, 6).map((pl) => (
               <span key={pl.id} className="pill m-pill">
-                <Avatar seed={pl.id} size={20} me={pl.id === p.playerId} />
+                <Avatar seed={pl.id} avatar={pl.avatar} size={20} me={pl.id === p.playerId} />
                 <span className="ellipsis">{pl.name}</span> {pl.score}
               </span>
             ))}
@@ -135,7 +135,7 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
             {standings.slice(0, 4).map((pl, i) => (
               <div key={pl.id} className="m-stand">
                 <span className="m-rank">{i + 1}</span>
-                <Avatar seed={pl.id} size={26} me={pl.id === p.playerId} />
+                <Avatar seed={pl.id} avatar={pl.avatar} size={26} me={pl.id === p.playerId} />
                 <span className="ellipsis">
                   {pl.name}
                   {pl.id === p.playerId && " (sen)"}
@@ -247,7 +247,7 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
 function ScoreChip({ player, me = false, value }: { player: PlayerPublic | undefined; me?: boolean; value?: number }) {
   return (
     <div className={`m-score${me ? " me" : ""}`}>
-      <Avatar seed={player?.id ?? "ai"} size={30} me={me} />
+      <Avatar seed={player?.id ?? "ai"} avatar={player?.avatar} size={30} me={me} />
       <span className="m-score-col">
         <span className="m-score-name ellipsis">{me ? "Sen" : (player?.name ?? "Rakip")}</span>
         <b>{value ?? player?.score ?? 0}</b>

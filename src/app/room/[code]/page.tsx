@@ -2,7 +2,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import type { PlayerPublic, RoomState, RoundPhase, WordProblem } from "@/shared/types";
-import { clearPlayerId, getSocket, loadName, loadPlayerId, saveName, savePlayerId } from "@/lib/socket";
+import { clearPlayerId, getSocket, loadAvatar, loadName, loadPlayerId, saveAvatar, saveName, savePlayerId } from "@/lib/socket";
+import { randomAvatar } from "@/components/Avatar";
+import { AvatarPicker } from "@/components/AvatarPicker";
 import { QrCode } from "@/components/QrCode";
 import { Lane } from "@/components/Lane";
 import { Avatar } from "@/components/Avatar";
@@ -37,6 +39,7 @@ export default function RoomPage() {
   const [playerId, setPlayerId] = useState<string | undefined>();
   const [name, setName] = useState("");
   const [needsName, setNeedsName] = useState(false);
+  const [avatar, setAvatar] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [baseUrl, setBaseUrl] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -60,7 +63,7 @@ export default function RoomPage() {
 
   // Join (or re-join) the room.
   const join = (n: string) => {
-    socket.emit("room:join", { code, name: n, playerId: loadPlayerId(code) }, (r) => {
+    socket.emit("room:join", { code, name: n, playerId: loadPlayerId(code), avatar: loadAvatar() || undefined }, (r) => {
       if (!r.ok) return setError(r.error);
       savePlayerId(code, r.playerId);
       setPlayerId(r.playerId);
@@ -90,6 +93,9 @@ export default function RoomPage() {
     if (loadPlayerId(code)) join(loadName());
     else {
       setName(loadName());
+      const saved = loadAvatar() || randomAvatar();
+      saveAvatar(saved);
+      setAvatar(saved);
       setNeedsName(true);
     }
     // Re-join after reconnects (e.g. phone screen lock).
@@ -169,7 +175,16 @@ export default function RoomPage() {
         <div className="logo">Çizgi Düellosu</div>
         <div className="chunk card peach" style={{ width: "min(440px, 100%)" }}>
           <h2>Oda {code}</h2>
-          <p>Katılmak için ismini yaz.</p>
+          <p>Katılmak için ismini yaz, avatarını seç.</p>
+          {avatar && (
+            <AvatarPicker
+              value={avatar}
+              onChange={(a) => {
+                saveAvatar(a);
+                setAvatar(a);
+              }}
+            />
+          )}
           <div className="row">
             <input
               className="input grow"
@@ -521,7 +536,7 @@ export default function RoomPage() {
             <h3>Oyuncular</h3>
             {state.players.map((p) => (
               <div key={p.id} className="player-row">
-                <Avatar seed={p.id} me={p.id === playerId} size={36} />
+                <Avatar seed={p.id} avatar={p.avatar} me={p.id === playerId} size={36} />
                 <span className="ellipsis">
                   {p.name}
                   {p.id === playerId && " (sen)"}

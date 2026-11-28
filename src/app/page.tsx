@@ -2,21 +2,33 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { GameMode } from "@/shared/types";
-import { getSocket, loadName, saveName, savePlayerId } from "@/lib/socket";
-import { Avatar } from "@/components/Avatar";
+import { getSocket, loadAvatar, loadName, saveAvatar, saveName, savePlayerId } from "@/lib/socket";
+import { Avatar, randomAvatar } from "@/components/Avatar";
+import { AvatarPicker } from "@/components/AvatarPicker";
 
 export default function Home() {
   const router = useRouter();
   const [name, setName] = useState("");
+  const [avatar, setAvatar] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => setName(loadName()), []);
+  // First visit: start with a random character; the choice is remembered on this device.
+  useEffect(() => {
+    const saved = loadAvatar() || randomAvatar();
+    saveAvatar(saved);
+    setAvatar(saved);
+  }, []);
+  const pickAvatar = (a: string) => {
+    saveAvatar(a);
+    setAvatar(a);
+  };
 
   const create = (mode: GameMode) => {
     if (!name.trim()) return setError("Önce bir isim gir");
     saveName(name);
-    getSocket().emit("room:create", { name, mode }, (r) => {
+    getSocket().emit("room:create", { name, mode, avatar }, (r) => {
       if (!r.ok) return setError(r.error);
       savePlayerId(r.code, r.playerId);
       router.push(`/room/${r.code}`);
@@ -39,8 +51,9 @@ export default function Home() {
       <p className="disp" style={{ fontSize: 20, marginTop: -12 }}>AI çiziyor, sen tahmin et.</p>
 
       <div className="chunk card butter" style={{ width: "min(920px, 100%)" }}>
-        <label className="disp" htmlFor="name">İsmin</label>
+        <label className="disp" htmlFor="name">İsmin ve avatarın</label>
         <input id="name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ulaş" maxLength={24} />
+        {avatar && <AvatarPicker value={avatar} onChange={pickAvatar} />}
       </div>
 
       <div className="home-grid">

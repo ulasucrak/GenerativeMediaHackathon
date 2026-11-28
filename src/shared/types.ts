@@ -79,6 +79,8 @@ export const GUESSES_PER_STEP = DEFAULT_SETTINGS.guessesPerStep;
 export interface PlayerPublic {
   id: string;
   name: string;
+  /** Avatar the player picked ("color.eyes.mouth"), or null for one derived from the id. */
+  avatar: string | null;
   connected: boolean;
   score: number;
   /** Whether the player has locked in a secret word this round. */
@@ -178,11 +180,11 @@ export interface GuessResult {
 
 export interface ClientToServerEvents {
   "room:create": (
-    p: { name: string; mode: GameMode },
+    p: { name: string; mode: GameMode; avatar?: string },
     ack: (r: { ok: true; code: string; playerId: string } | { ok: false; error: string }) => void,
   ) => void;
   "room:join": (
-    p: { code: string; name: string; playerId?: string },
+    p: { code: string; name: string; playerId?: string; avatar?: string },
     ack: (r: { ok: true; playerId: string } | { ok: false; error: string }) => void,
   ) => void;
   "round:suggestWords": (ack: (r: { words: string[] }) => void) => void;

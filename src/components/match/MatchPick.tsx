@@ -112,7 +112,7 @@ export function MatchPick({
       <ul className="lock-status">
         {state.players.map((pl) => (
           <li key={pl.id}>
-            <Avatar seed={pl.id} size={28} me={pl.id === playerId} />
+            <Avatar seed={pl.id} avatar={pl.avatar} size={28} me={pl.id === playerId} />
             <span className="ellipsis">{pl.id === playerId ? "Sen" : pl.name}</span>
             <span className={m.lockedIds.includes(pl.id) ? "pill lock on" : "pill lock"}>
               {m.lockedIds.includes(pl.id) ? "Kilitledi" : "Seçiyor…"}
