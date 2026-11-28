@@ -194,6 +194,8 @@ export interface ClientToServerEvents {
   "room:settings": (p: Partial<GameSettings>) => void;
   /** Match mode: lock (or change) your word for this tur. */
   "match:lock": (p: { word: string }) => void;
+  /** Leave the room for good (frees the seat). */
+  "room:leave": (ack: () => void) => void;
 }
 
 /** Why a word could not be used: not suitable for the game, or the drawing failed. */

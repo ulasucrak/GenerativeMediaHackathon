@@ -99,6 +99,9 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
       </header>
       {/* Tur / round strip (from tur-demo's top bar) */}
       <div className="m-subbar">
+        <button className="m-leave-link" onClick={p.onLeave}>
+          Çık
+        </button>
         <span className="pill m-pill tur">Tur {state.match?.turNo ?? Math.max(1, state.round)}</span>
         {myTarget && myTarget.revealedCount > 0 && (
           <span className="pill m-pill level">
@@ -148,6 +151,9 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
           ) : (
             <p className="m-wait disp">{p.hostName} yeni turu başlatacak</p>
           )}
+          <button className="btn white sm m-wide" onClick={p.onLeave}>
+            Odadan çık
+          </button>
         </section>
       ) : (
         <section className="chunk m-controls">

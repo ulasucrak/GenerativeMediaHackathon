@@ -137,3 +137,28 @@ test("match: a refused word does not cost the tur", async () => {
   assert.equal(s.match!.lastTur, null);
   room.engine?.dispose();
 });
+
+test("leaving a room frees the seat, hands the host role on and sends the other player back to the lobby", async () => {
+  const rooms = new RoomManager(() => {}, () => {});
+  const room = rooms.create("duel");
+  const a = room.addPlayer("A", "sock-a")!;
+  const b = room.addPlayer("B", "sock-b")!;
+  room.pickWord(a.id, "kaktüs");
+  room.pickWord(b.id, "gitar");
+  await room.startRound();
+  await tick(300);
+  assert.equal(room.toState().phase, "revealing");
+
+  assert.equal(room.removePlayer(a.id), false, "B is still there");
+  const s = room.toState();
+  assert.equal(s.phase, "lobby");
+  assert.equal(s.hostId, b.id);
+  assert.deepEqual(s.players.map((p) => p.name), ["B"]);
+  assert.deepEqual(s.log, ["A odadan ayrıldı."]);
+  // The seat is free again.
+  assert.ok(room.addPlayer("C", "sock-c"));
+  assert.equal(room.removePlayer(b.id), false);
+  assert.equal(room.removePlayer([...room.players.keys()][0]), true, "empty now");
+  rooms.remove(room.code);
+  assert.equal(rooms.get(room.code), undefined);
+});

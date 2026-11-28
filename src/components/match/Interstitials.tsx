@@ -15,6 +15,8 @@ interface Props {
   playerId: string | undefined;
   isHost: boolean;
   onNext: () => void;
+  /** Leave the room and go back to the home page. */
+  onLeave?: () => void;
 }
 
 export function Interstitials(p: Props) {
@@ -77,7 +79,7 @@ function StepIntro({ state, playerId }: Props) {
   );
 }
 
-function Curtain({ state, playerId, isHost, onNext }: Props) {
+function Curtain({ state, playerId, isHost, onNext, onLeave }: Props) {
   const now = useNow(200);
   const m = state.match;
   // Match: the server decides when the curtain closes. Other modes: shortly after the round ends.
@@ -163,9 +165,16 @@ function Curtain({ state, playerId, isHost, onNext }: Props) {
                 )}
               </div>
             )}
-            <button className="btn white sm" onClick={() => setPeek(true)}>
-              Çizimlere bak
-            </button>
+            <div className="row wrap" style={{ justifyContent: "center" }}>
+              <button className="btn white sm" onClick={() => setPeek(true)}>
+                Çizimlere bak
+              </button>
+              {onLeave && m?.phase !== "turEnd" && (
+                <button className="btn white sm" onClick={onLeave}>
+                  Odadan çık
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -201,6 +201,35 @@ export class Room {
     return p;
   }
 
+  /**
+   * A player leaves for good. Their seat is freed and the host role moves on. A game
+   * in progress can't go on without them, so the others are sent back to the lobby
+   * with a short note. Returns true when the room is now empty.
+   */
+  removePlayer(playerId: string): boolean {
+    const p = this.players.get(playerId);
+    if (!p) return this.players.size === 0;
+    p.job?.cancel();
+    this.players.delete(playerId);
+    if (this.hostId === playerId) this.hostId = this.players.keys().next().value ?? "";
+    const wasPlaying = !!this.engine || !!this.match;
+    if (wasPlaying && this.mode !== "party") {
+      this.engine?.dispose();
+      this.engine = null;
+      if (this.matchTimer) clearTimeout(this.matchTimer);
+      this.match = null;
+      this.phase = "lobby";
+      for (const other of this.players.values()) {
+        other.job?.cancel();
+        other.job = null;
+        other.pickedWord = null;
+      }
+    }
+    this.log = [`${p.name} odadan ayrıldı.`];
+    this.broadcast(this);
+    return this.players.size === 0;
+  }
+
   disconnect(socketId: string): void {
     for (const p of this.players.values()) if (p.socketId === socketId) p.socketId = null;
   }
@@ -341,6 +370,14 @@ export class RoomManager {
 
   get(code: string): Room | undefined {
     return this.rooms.get(code.toUpperCase());
+  }
+
+  /** Forget an empty room. */
+  remove(code: string): void {
+    const room = this.rooms.get(code.toUpperCase());
+    if (!room) return;
+    room.engine?.dispose();
+    this.rooms.delete(room.code);
   }
 
   all(): Room[] {

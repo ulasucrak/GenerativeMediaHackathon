@@ -38,6 +38,16 @@ export function registerSocketHandlers(io: IO): void {
       ack({ ok: true, playerId: p.id });
     });
 
+    socket.on("room:leave", (ack) => {
+      if (room && playerId) {
+        void socket.leave(room.code);
+        if (room.removePlayer(playerId)) rooms.remove(room.code);
+      }
+      room = undefined;
+      playerId = undefined;
+      ack?.();
+    });
+
     socket.on("round:suggestWords", async (ack) => {
       try {
         ack({ words: await falApi.suggestWords(3) });

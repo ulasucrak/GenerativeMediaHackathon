@@ -21,6 +21,8 @@ export interface MobileRoomProps {
   toggleMute: () => void;
   onStart: () => void;
   onNextRound: () => void;
+  /** Leave the room and go back to the home page. */
+  onLeave: () => void;
   // word pick
   myWord: string | null;
   suggestions: string[];

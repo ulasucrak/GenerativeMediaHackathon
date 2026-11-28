@@ -15,5 +15,6 @@ export function getSocket() {
 const key = (code: string) => `player:${code.toUpperCase()}`;
 export const savePlayerId = (code: string, id: string) => sessionStorage.setItem(key(code), id);
 export const loadPlayerId = (code: string) => sessionStorage.getItem(key(code)) ?? undefined;
+export const clearPlayerId = (code: string) => sessionStorage.removeItem(key(code));
 export const saveName = (name: string) => localStorage.setItem("name", name);
 export const loadName = () => (typeof window === "undefined" ? "" : localStorage.getItem("name") ?? "");

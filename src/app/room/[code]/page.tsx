@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import type { PlayerPublic, RoomState, RoundPhase, WordProblem } from "@/shared/types";
-import { getSocket, loadName, loadPlayerId, saveName, savePlayerId } from "@/lib/socket";
+import { clearPlayerId, getSocket, loadName, loadPlayerId, saveName, savePlayerId } from "@/lib/socket";
 import { QrCode } from "@/components/QrCode";
 import { Lane } from "@/components/Lane";
 import { Avatar } from "@/components/Avatar";
@@ -31,6 +31,7 @@ export default function RoomPage() {
   const { code: rawCode } = useParams<{ code: string }>();
   const code = rawCode.toUpperCase();
   const socket = useMemo(() => getSocket(), []);
+  const router = useRouter();
 
   const [state, setState] = useState<RoomState | null>(null);
   const [playerId, setPlayerId] = useState<string | undefined>();
@@ -212,6 +213,21 @@ export default function RoomPage() {
   const hostName = state.players.find((p) => p.id === state.hostId)?.name ?? "Oda sahibi";
   const opponent = state.players.find((p) => p.id !== playerId);
 
+  // Leave the room for good and go back to the home page (to create or join another room).
+  const leave = () => {
+    if (inRound && state.phase !== "finished" && !window.confirm("Oyun devam ediyor. Odadan çıkmak istediğine emin misin?")) return;
+    const done = () => {
+      clearPlayerId(code);
+      sessionStorage.removeItem(wordKey);
+      router.push("/");
+    };
+    const fallback = setTimeout(done, 1500); // leave anyway if the server does not answer
+    socket.emit("room:leave", () => {
+      clearTimeout(fallback);
+      done();
+    });
+  };
+
   const suggest = () => {
     setLoadingWords(true);
     socket.emit("round:suggestWords", (r) => {
@@ -281,7 +297,7 @@ export default function RoomPage() {
   const feedbackText = feedback && heat && myLastGuess && feedback.startsWith(`“${myLastGuess.text}”`) ? `“${myLastGuess.text}” değil · ${heat}` : feedback;
 
   const overlays = (
-    <Interstitials state={state} playerId={playerId} isHost={isHost} onNext={() => socket.emit("round:next")} />
+    <Interstitials state={state} playerId={playerId} isHost={isHost} onNext={() => socket.emit("round:next")} onLeave={leave} />
   );
   const scoreValue = (pl: PlayerPublic) => (match ? (match.wins[pl.id] ?? 0) : pl.score);
 
@@ -304,6 +320,9 @@ export default function RoomPage() {
         <>
           <MobilePick>
             <header className="m-top">
+              <button className="btn white sm m-leave" onClick={leave}>
+                Çık
+              </button>
               <span className="pill m-pill tur">Tur {match.turNo}</span>
               <span className="m-logo" />
               <Scoreboard players={state.players} meId={playerId} value={scoreValue} compact />
@@ -324,6 +343,9 @@ export default function RoomPage() {
             <div className="row" />
             <div className="row right">
               <Scoreboard players={state.players} meId={playerId} value={scoreValue} />
+              <button className="btn white sm" onClick={leave}>
+                Odadan çık
+              </button>
             </div>
           </header>
           {matchPick}
@@ -348,6 +370,7 @@ export default function RoomPage() {
         }}
         onStart={() => socket.emit("round:start")}
         onNextRound={() => socket.emit("round:next")}
+        onLeave={leave}
         lobbyExtra={
           <SettingsPanel mode={state.mode} settings={state.settings} editable={isHost} onChange={(patch) => socket.emit("room:settings", patch)} />
         }
@@ -403,6 +426,9 @@ export default function RoomPage() {
             <span className="pill">{hostName} yeni turu başlatacak</span>
           ))}
         {!inRound && <span className="pill">Oda {state.code}</span>}
+        <button className="btn white sm" onClick={leave} title="Odadan çık ve ana sayfaya dön">
+          Odadan çık
+        </button>
       </div>
     </header>
   );
@@ -523,7 +549,7 @@ export default function RoomPage() {
               )}
               <p className="muted" style={{ marginTop: 8, fontSize: 13 }}>
                 {waitingForOpponent
-                  ? "Rakip bekleniyor: QR kodu okutun ya da linki ikinci bir sekmede açın."
+                  ? `${state.log.at(-1) ? `${state.log.at(-1)} ` : ""}Rakip bekleniyor: QR kodu okutun ya da linki ikinci bir sekmede açın.`
                   : !canStart
                     ? "İki oyuncu da kelimesini seçince başlayabilirsiniz."
                     : (error ?? state.log.at(-1) ?? "")}

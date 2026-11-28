@@ -39,7 +39,7 @@ export function MobileLobby(p: MobileRoomProps & { keyboard: boolean }) {
   };
 
   const status = p.waitingForOpponent
-    ? "Rakip bekleniyor. Aşağıdan davet linkini paylaş."
+    ? `${state.log.at(-1) ? `${state.log.at(-1)} ` : ""}Rakip bekleniyor. Aşağıdan davet linkini paylaş.`
     : !p.canStart
       ? "İki oyuncu da kelimesini seçince tur başlar."
       : (p.error ?? state.log.at(-1) ?? "Herkes hazır!");
@@ -47,6 +47,9 @@ export function MobileLobby(p: MobileRoomProps & { keyboard: boolean }) {
   return (
     <div className={`m-screen m-lobby${p.keyboard ? " kb" : ""}`}>
       <header className="m-top">
+        <button className="btn white sm m-leave" onClick={p.onLeave} aria-label="Odadan çık">
+          Çık
+        </button>
         <span className="logo-sm m-logo">Çizgi Düellosu</span>
         <span className="pill m-pill">Oda {state.code}</span>
         <MuteButton muted={p.muted} toggle={p.toggleMute} />
