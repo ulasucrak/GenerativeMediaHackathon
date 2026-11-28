@@ -47,6 +47,10 @@ export interface BoardPublic {
   stages: DrawingStage[];
   revealedCount: number;
   totalStages: number;
+  /** Letters per word of the secret, e.g. "deniz feneri" -> [5, 6]. Drives the letter tiles. */
+  wordPattern: number[];
+  /** Wrong guesses so far, oldest first (capped). */
+  guesses: { playerId: string; text: string }[];
   /** Only present once the round is finished. */
   word?: string;
   solvedBy?: string;

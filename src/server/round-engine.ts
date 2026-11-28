@@ -32,6 +32,7 @@ interface Board {
   guesserIds: string[];
   job: DrawingJob;
   revealedCount: number;
+  guesses: { playerId: string; text: string }[];
   solvedBy: string[]; // party mode: several players can solve
   videoUrl?: string;
   audioUrl?: string;
@@ -82,6 +83,7 @@ export class RoundEngine {
       guesserIds: s.guesserIds,
       job: s.job && !s.job.error ? s.job : new DrawingJob(s.word, STAGES_PER_WORD),
       revealedCount: 0,
+      guesses: [],
       solvedBy: [],
     }));
   }
@@ -144,6 +146,8 @@ export class RoundEngine {
 
     const correct = normalizeGuess(guess) === normalizeGuess(board.word);
     if (!correct) {
+      board.guesses = [...board.guesses.slice(-19), { playerId, text: guess.trim() }];
+      this.cb.onChange();
       if (this.doubleGuessArmed.has(playerId)) {
         this.doubleGuessArmed.delete(playerId);
         this.cb.onLog("Çift tahmin jokeri bir yanlışı affetti.");
@@ -153,14 +157,15 @@ export class RoundEngine {
     }
 
     board.solvedBy.push(playerId);
+    // Earlier stage => more points: stage 1 = 400, 2 = 300, 3 = 200, later = 100.
+    const stagePoints = Math.max(100, 500 - 100 * Math.max(1, board.revealedCount));
     if (this.mode === "duel") {
-      this.cb.onScore(playerId, 1);
+      this.cb.onScore(playerId, stagePoints);
       this.winnerIds = [playerId];
       this.finish();
     } else {
       // Party: earlier stage => more points.
-      const points = Math.max(1, board.job.stages.length - board.revealedCount + 1) * 100;
-      this.cb.onScore(playerId, points);
+      this.cb.onScore(playerId, stagePoints);
       if (board.guesserIds.every((id) => board.solvedBy.includes(id))) this.finish();
       else this.cb.onChange();
     }
@@ -230,6 +235,8 @@ export class RoundEngine {
       stages: b.job.stages.slice(0, b.revealedCount),
       revealedCount: b.revealedCount,
       totalStages: b.job.stages.length || STAGES_PER_WORD,
+      wordPattern: b.word.trim().split(/\s+/).map((w) => [...w].length),
+      guesses: b.guesses,
       word: finished ? b.word : undefined,
       solvedBy: b.solvedBy[0],
       videoUrl: b.videoUrl,

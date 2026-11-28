@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Çöp Adam Düellosu",
-  description: "fal ile adım adım çizilen kelimeleri rakibinden önce tahmin et.",
+  title: "Çizgi Düellosu",
+  description: "AI çiziyor, sen tahmin et. fal ile adım adım çizilen kelimeleri rakibinden önce bil.",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
@@ -11,9 +11,16 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="tr">
-      <body>
-        <main className="container">{children}</main>
-      </body>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap"
+        />
+      </head>
+      <body>{children}</body>
     </html>
   );
 }

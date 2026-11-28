@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { GameMode } from "@/shared/types";
 import { getSocket, loadName, saveName, savePlayerId } from "@/lib/socket";
+import { Avatar } from "@/components/Avatar";
 
 export default function Home() {
   const router = useRouter();
@@ -29,32 +30,46 @@ export default function Home() {
   };
 
   return (
-    <>
-      <h1>✏️ Çöp Adam Düellosu</h1>
-      <div className="card">
-        <label className="muted">İsmin</label>
-        <div className="row" style={{ marginTop: 8 }}>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ulaş" maxLength={24} />
-        </div>
+    <main className="page">
+      <div className="row">
+        <Avatar seed="peach" color="#ffb5a0" size={56} me />
+        <div className="logo">Çizgi Düellosu</div>
+        <Avatar seed="mint" color="#9ee6c5" size={56} />
       </div>
-      <div className="grid">
-        <div className="card">
-          <h3>Oda kur</h3>
-          <p className="muted">Ekranında QR kod çıkar, arkadaşın telefonuyla okutup katılır.</p>
-          <div className="row">
-            <button onClick={() => create("duel")}>Düello (1v1)</button>
-            <button className="secondary" onClick={() => create("party")}>Parti (çok oyunculu)</button>
+      <p className="disp" style={{ fontSize: 20, marginTop: -12 }}>AI çiziyor, sen tahmin et.</p>
+
+      <div className="chunk card butter" style={{ width: "min(920px, 100%)" }}>
+        <label className="disp" htmlFor="name">İsmin</label>
+        <input id="name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ulaş" maxLength={24} />
+      </div>
+
+      <div className="home-grid">
+        <div className="chunk card peach">
+          <h2>Oda kur</h2>
+          <p>Ekranında QR kod çıkar, arkadaşın telefonuyla okutup katılır.</p>
+          <div className="row wrap" style={{ marginTop: "auto" }}>
+            <button className="btn" onClick={() => create("duel")}>Düello (1v1)</button>
+            <button className="btn white" onClick={() => create("party")}>Parti</button>
           </div>
         </div>
-        <div className="card">
-          <h3>Odaya katıl</h3>
-          <div className="row">
-            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="ABCDE" maxLength={5} />
-            <button onClick={join}>Katıl</button>
+        <div className="chunk card mint">
+          <h2>Odaya katıl</h2>
+          <p>Oda kodunu yaz.</p>
+          <div className="row" style={{ marginTop: "auto" }}>
+            <input
+              className="input grow"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              onKeyDown={(e) => e.key === "Enter" && join()}
+              placeholder="ABCDE"
+              maxLength={5}
+              style={{ letterSpacing: 4 }}
+            />
+            <button className="btn" onClick={join}>Katıl</button>
           </div>
         </div>
       </div>
-      {error && <p style={{ color: "var(--accent)" }}>{error}</p>}
-    </>
+      {error && <p className="error-text">{error}</p>}
+    </main>
   );
 }

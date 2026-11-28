@@ -1,11 +1,14 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import type { RoomState, RoundPhase } from "@/shared/types";
 import { getSocket, loadName, loadPlayerId, saveName, savePlayerId } from "@/lib/socket";
 import { QrCode } from "@/components/QrCode";
-import { Board } from "@/components/Board";
-import { Countdown } from "@/components/Countdown";
+import { Lane } from "@/components/Lane";
+import { Avatar } from "@/components/Avatar";
+import { TimerRing } from "@/components/TimerRing";
+import { IconCrown, IconDouble, IconPlay, IconSound } from "@/components/Icons";
+import type { JokerType } from "@/shared/types";
 
 const PHASE_LABELS: Record<RoundPhase, string> = {
   lobby: "Lobi",
@@ -30,6 +33,17 @@ export default function RoomPage() {
   const [customWord, setCustomWord] = useState("");
   const [myWord, setMyWord] = useState<string | null>(null);
   const [loadingWords, setLoadingWords] = useState(false);
+  const [guess, setGuess] = useState("");
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const guessInput = useRef<HTMLInputElement>(null);
+
+  // Remember my secret word in this tab so a refresh still shows it on my tiles.
+  const wordKey = `word:${code}`;
+  useEffect(() => setMyWord(sessionStorage.getItem(wordKey)), [wordKey]);
+  useEffect(() => {
+    if (myWord) sessionStorage.setItem(wordKey, myWord);
+    else sessionStorage.removeItem(wordKey);
+  }, [myWord, wordKey]);
 
   // Join (or re-join) the room.
   const join = (n: string) => {
@@ -68,50 +82,61 @@ export default function RoomPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
 
-  // Reset local pick state whenever we're back in the lobby for a new round.
-  const backInLobby = state?.phase === "lobby";
+  // Reset local pick state when a finished round goes back to the lobby
+  // (not on first load, so a refresh keeps the word you picked).
+  const phase = state?.phase;
+  const prevPhase = useRef(phase);
   useEffect(() => {
-    if (backInLobby) {
+    if (phase === "lobby" && prevPhase.current && prevPhase.current !== "lobby" && prevPhase.current !== "picking") {
       setSuggestions([]);
       setCustomWord("");
       setMyWord(null);
+      setFeedback(null);
     }
-  }, [backInLobby, state?.round]);
+    prevPhase.current = phase;
+    // Put the cursor in the guess box as soon as guessing opens.
+    if (phase === "revealing") guessInput.current?.focus();
+  }, [phase]);
 
   if (needsName) {
+    const submitName = () => {
+      if (!name.trim()) return;
+      saveName(name);
+      join(name);
+    };
     return (
-      <div className="card">
-        <h3>Oda {code}</h3>
-        <div className="row">
-          <input
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && name.trim()) {
-                saveName(name);
-                join(name);
-              }
-            }}
-            placeholder="İsmin"
-            maxLength={24}
-          />
-          <button
-            onClick={() => {
-              if (!name.trim()) return;
-              saveName(name);
-              join(name);
-            }}
-          >
-            Katıl
-          </button>
+      <main className="page">
+        <div className="logo">Çizgi Düellosu</div>
+        <div className="chunk card peach" style={{ width: "min(440px, 100%)" }}>
+          <h2>Oda {code}</h2>
+          <p>Katılmak için ismini yaz.</p>
+          <div className="row">
+            <input
+              className="input grow"
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && submitName()}
+              placeholder="İsmin"
+              maxLength={24}
+            />
+            <button className="btn" onClick={submitName}>
+              Katıl
+            </button>
+          </div>
+          {error && <p className="error-text">{error}</p>}
         </div>
-        {error && <p style={{ color: "var(--accent)" }}>{error}</p>}
-      </div>
+      </main>
     );
   }
 
-  if (!state) return <p className="muted">{error ?? "Bağlanıyor…"}</p>;
+  if (!state)
+    return (
+      <main className="page">
+        <div className="logo">Çizgi Düellosu</div>
+        <p className="disp">{error ?? "Bağlanıyor…"}</p>
+      </main>
+    );
 
   const me = state.players.find((p) => p.id === playerId);
   const isHost = state.hostId === playerId;
@@ -119,8 +144,10 @@ export default function RoomPage() {
   const canStart =
     state.mode === "duel" ? state.players.length === 2 && state.players.every((p) => p.hasPickedWord) : true;
   const inRound = state.phase === "generating" || state.phase === "revealing" || state.phase === "finished";
-
   const waitingForOpponent = state.mode === "duel" && state.players.length < 2;
+  const hostName = state.players.find((p) => p.id === state.hostId)?.name ?? "Oda sahibi";
+  const opponent = state.players.find((p) => p.id !== playerId);
+
   const suggest = () => {
     setLoadingWords(true);
     socket.emit("round:suggestWords", (r) => {
@@ -134,142 +161,220 @@ export default function RoomPage() {
     setMyWord(w);
     socket.emit("round:pickWord", { word: w });
   };
-  // Boards I have to guess come first.
-  const boards = [...state.boards].sort(
-    (a, b) => Number(!!playerId && b.guesserIds.includes(playerId)) - Number(!!playerId && a.guesserIds.includes(playerId)),
-  );
-  const hostName = state.players.find((p) => p.id === state.hostId)?.name ?? "Oda sahibi";
 
-  const lastLine = error ?? state.log.at(-1) ?? "";
-  const allRevealed = state.boards.length > 0 && state.boards.every((b) => b.revealedCount >= b.totalStages);
+  // The board I guess goes left (peach), the board drawn from my word goes right (mint).
+  const myTarget = state.boards.find((b) => !!playerId && b.guesserIds.includes(playerId));
+  const myOwn = state.boards.find((b) => b.ownerId === playerId);
+  const canGuess = state.phase === "revealing" && !!myTarget && !myTarget.solvedBy;
+  const iWon = state.winnerIds.includes(playerId ?? "");
 
-  return (
-    <div className="screen">
-      <header className="topbar">
-        <div className="row nowrap">
-          <strong className="room-code">Oda {state.code}</strong>
-          <span className="badge">
-            {state.mode === "duel" ? "Düello" : "Parti"} · Tur {state.round} · {PHASE_LABELS[state.phase]}
-          </span>
-        </div>
+  const submitGuess = () => {
+    const g = guess.trim();
+    if (!g || !myTarget) return;
+    setGuess("");
+    socket.emit("round:guess", { boardId: myTarget.id, guess: g }, (r) =>
+      setFeedback(r.correct ? "Bildin!" : `“${g}” değil`),
+    );
+  };
+  const playJoker = (joker: JokerType) => myTarget && socket.emit("round:joker", { boardId: myTarget.id, joker });
 
-        <div className="row nowrap players">
-          {state.players.map((p) => (
-            <span key={p.id} className="chip">
-              {p.connected ? "🟢" : "⚪️"} {p.name}
-              {p.id === playerId && " (sen)"} {p.id === state.hostId && "👑"} · {p.score}
-              {state.mode === "duel" && !inRound && (p.hasPickedWord ? " ✅" : " …")}
-            </span>
+  const resultText =
+    state.phase !== "finished"
+      ? null
+      : iWon
+        ? "Kazandın!"
+        : state.winnerIds.length
+          ? `Kazanan: ${state.players.find((p) => p.id === state.winnerIds[0])?.name ?? ""}`
+          : "Kimse bilemedi";
+
+  const topbar = (
+    <header className="topbar">
+      <div className="row">
+        <span className="logo-sm">Çizgi Düellosu</span>
+        <span className="pill">Tur {Math.max(1, state.round)}</span>
+        <span className="pill">{state.mode === "duel" ? "Düello" : "Parti"}</span>
+      </div>
+      <div className="row">
+        {inRound && <TimerRing until={state.phase === "revealing" ? state.nextRevealAt : null} />}
+        <span className="pill">{PHASE_LABELS[state.phase]}</span>
+      </div>
+      <div className="row right">
+        {resultText && <span className="pill" style={{ background: "var(--butter)" }}>{resultText}</span>}
+        {state.phase === "finished" &&
+          (isHost ? (
+            <button className="btn sm" onClick={() => socket.emit("round:next")}>
+              Yeni tur
+            </button>
+          ) : (
+            <span className="pill">{hostName} yeni turu başlatacak</span>
           ))}
-        </div>
+        {!inRound && <span className="pill">Oda {state.code}</span>}
+      </div>
+    </header>
+  );
 
-        <div className="row nowrap status">
-          {state.phase === "generating" && <span className="muted">fal ilk çizimleri hazırlıyor…</span>}
-          {state.phase === "revealing" && state.nextRevealAt && (
-            <span>
-              {allRevealed ? "Son tahmin hakkı: " : "Sonraki parça: "}
-              <Countdown until={state.nextRevealAt} />
-            </span>
-          )}
-          {state.phase === "finished" && (
-            <>
-              <strong>
-                {state.winnerIds.includes(playerId ?? "")
-                  ? "Kazandın! 🎉"
-                  : state.winnerIds.length
-                    ? `Kazanan: ${state.players.find((p) => p.id === state.winnerIds[0])?.name}`
-                    : "Kimse bilemedi"}
-              </strong>
-              {isHost ? (
-                <button onClick={() => socket.emit("round:next")}>Yeni tur</button>
-              ) : (
-                <span className="muted">{hostName} yeni turu başlatacak</span>
-              )}
-            </>
-          )}
-        </div>
-      </header>
-
-      <div className={error ? "logline error" : "logline muted"}>{lastLine}</div>
-
-      {!inRound && (
-        <section className="stage lobby">
-          <div className="card center">
-            <p className="muted">Telefonunla okut ve katıl</p>
+  if (!inRound) {
+    return (
+      <div className="screen">
+        {topbar}
+        <section className="lobby">
+          <div className="chunk card butter">
+            <h3>Telefonunla okut, katıl</h3>
             <div className="qr">{baseUrl && <QrCode text={joinUrl} size={480} />}</div>
-            <p className="muted small-text">{joinUrl}</p>
+            <div className="code-tiles">
+              {[...state.code].map((c, i) => (
+                <span key={i} className="tile">
+                  {c}
+                </span>
+              ))}
+            </div>
+            <p className="muted ellipsis" style={{ fontSize: 13, textAlign: "center" }}>
+              {joinUrl}
+            </p>
           </div>
 
-          {state.mode === "duel" && (
-            <div className="card">
+          {state.mode === "duel" ? (
+            <div className="chunk card peach">
               <h3>Kelimeni seç</h3>
-              <p className="muted">Rakibin bu kelimenin çizimini tahmin etmeye çalışacak.</p>
-              <button className="secondary" onClick={suggest} disabled={loadingWords}>
+              <p>Rakibin, AI&apos;ın bu kelimeden çizdiği resmi tahmin edecek.</p>
+              <button className="btn white" onClick={suggest} disabled={loadingWords}>
                 {loadingWords ? "Öneriliyor…" : suggestions.length ? "Başka öner" : "3 kelime öner"}
               </button>
-              <div className="row" style={{ marginTop: 8 }}>
+              <div className="row wrap">
                 {suggestions.map((w) => (
-                  <button key={w} className={myWord === w ? "" : "secondary"} onClick={() => pick(w)}>
+                  <button key={w} className={myWord === w ? "btn sm" : "btn sm white"} onClick={() => pick(w)}>
                     {w}
                   </button>
                 ))}
               </div>
-              <div className="row nowrap" style={{ marginTop: 8 }}>
+              <div className="row">
                 <input
+                  className="input grow"
                   value={customWord}
                   onChange={(e) => setCustomWord(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && pick(customWord)}
                   placeholder="ya da kendin yaz"
-                  style={{ flex: 1, minWidth: 0 }}
+                  maxLength={40}
                 />
-                <button className="secondary" onClick={() => pick(customWord)}>Seç</button>
+                <button className="btn white" onClick={() => pick(customWord)}>
+                  Seç
+                </button>
               </div>
               {me?.hasPickedWord && myWord && (
-                <p>
-                  Kelimen: <strong>{myWord}</strong> ✅ <span className="muted">(değiştirebilirsin)</span>
+                <p className="disp">
+                  Kelimen: {myWord} <span className="muted">(değiştirebilirsin)</span>
                 </p>
               )}
             </div>
+          ) : (
+            <div className="chunk card peach">
+              <h3>Parti modu</h3>
+              <p>Kelimeyi AI seçer, herkes aynı çizimi tahmin eder. Erken bilen daha çok puan alır.</p>
+            </div>
           )}
 
-          <div className="card">
-            {isHost ? (
-              <button disabled={!canStart} onClick={() => socket.emit("round:start")}>Turu başlat</button>
-            ) : (
-              <p>{hostName} turu başlatacak.</p>
-            )}
-            {waitingForOpponent ? (
-              <p className="muted">Rakip bekleniyor… QR kodu okutun ya da linki ikinci bir sekmede açın.</p>
-            ) : (
-              !canStart && <p className="muted">İki oyuncu da kelimesini seçmeli.</p>
-            )}
+          <div className="chunk card mint">
+            <h3>Oyuncular</h3>
+            {state.players.map((p) => (
+              <div key={p.id} className="player-row">
+                <Avatar seed={p.id} me={p.id === playerId} size={36} />
+                <span className="ellipsis">
+                  {p.name}
+                  {p.id === playerId && " (sen)"}
+                </span>
+                {p.id === state.hostId && <IconCrown />}
+                <span className="state">
+                  {state.mode === "duel" ? (p.hasPickedWord ? "Hazır" : "Seçiyor…") : `${p.score} puan`}
+                </span>
+                <span className={p.connected ? "dot" : "dot off"} />
+              </div>
+            ))}
+            <div style={{ marginTop: "auto" }}>
+              {isHost ? (
+                <button className="btn" style={{ width: "100%" }} disabled={!canStart} onClick={() => socket.emit("round:start")}>
+                  Turu başlat
+                </button>
+              ) : (
+                <p className="disp">{hostName} turu başlatacak.</p>
+              )}
+              <p className="muted" style={{ marginTop: 8, fontSize: 13 }}>
+                {waitingForOpponent
+                  ? "Rakip bekleniyor: QR kodu okutun ya da linki ikinci bir sekmede açın."
+                  : !canStart
+                    ? "İki oyuncu da kelimesini seçince başlayabilirsiniz."
+                    : (error ?? state.log.at(-1) ?? "")}
+              </p>
+            </div>
           </div>
         </section>
-      )}
+        <div />
+      </div>
+    );
+  }
 
-      {inRound && (
-        <section className="stage" style={{ gridTemplateColumns: `repeat(${Math.max(1, boards.length)}, minmax(0, 1fr))` }}>
-          {boards.map((b) => {
-            const owner = state.players.find((p) => p.id === b.ownerId);
-            const mine = b.ownerId === playerId;
-            const guessers = b.guesserIds.map((id) => state.players.find((p) => p.id === id)?.name).join(", ");
-            return (
-              <Board
-                key={b.id}
-                board={b}
-                me={me}
-                title={b.ownerId === "ai" ? "AI'ın kelimesi" : mine ? "Senin kelimen" : `${owner?.name ?? "Rakip"} kelimesi`}
-                canGuess={state.phase === "revealing" && !!playerId && b.guesserIds.includes(playerId)}
-                idleHint={mine && state.phase !== "finished" ? `${guessers || "Rakibin"} bunu tahmin etmeye çalışıyor` : ""}
-                onGuess={(guess) =>
-                  new Promise((resolve) => socket.emit("round:guess", { boardId: b.id, guess }, (r) => resolve(r.correct)))
-                }
-                onJoker={(joker) => socket.emit("round:joker", { boardId: b.id, joker })}
-              />
-            );
-          })}
-        </section>
-      )}
+  const lastLog = error ?? state.log.at(-1) ?? null;
+
+  return (
+    <div className="screen">
+      {topbar}
+
+      <section
+        className="lanes"
+        style={{ gridTemplateColumns: myTarget && myOwn ? "1fr 1fr" : "1fr" }}
+      >
+        {myTarget && (
+          <Lane
+            board={myTarget}
+            color="peach"
+            player={me}
+            isMe
+            role={myTarget.ownerId === "ai" ? "AI'ın kelimesini tahmin ediyorsun" : "Rakibinin kelimesini tahmin ediyorsun"}
+            guessesLabel="Tahminlerin"
+            winText={state.phase === "finished" && iWon ? "Bildin!" : null}
+          />
+        )}
+        {myTarget && myOwn && <div className="vs">VS</div>}
+        {myOwn && (
+          <Lane
+            board={myOwn}
+            color="mint"
+            player={opponent}
+            isMe={false}
+            role="Senin kelimeni tahmin ediyor"
+            knownWord={myWord}
+            guessesLabel={`${opponent?.name ?? "Rakip"} tahminleri`}
+            winText={state.phase === "finished" && opponent && state.winnerIds.includes(opponent.id) ? "Bildi!" : null}
+          />
+        )}
+      </section>
+
+      <footer className="controls chunk">
+        <input
+          className="input"
+          value={guess}
+          onChange={(e) => setGuess(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && submitGuess()}
+          placeholder={canGuess ? "Tahminini yaz…" : state.phase === "generating" ? "Çizim hazırlanıyor…" : "Tur bitti"}
+          disabled={!canGuess}
+          ref={guessInput}
+          maxLength={64}
+        />
+        <button className="btn mint" onClick={submitGuess} disabled={!canGuess}>
+          Gönder
+        </button>
+        <button className="joker sky" disabled={!canGuess || !me?.jokersLeft.includes("doubleGuess")} onClick={() => playJoker("doubleGuess")}>
+          <IconDouble /> Çift tahmin
+        </button>
+        <button className="joker" disabled={!canGuess || !me?.jokersLeft.includes("animate")} onClick={() => playJoker("animate")}>
+          <IconPlay /> Canlandır
+        </button>
+        <button className="joker" disabled={!canGuess || !me?.jokersLeft.includes("audioHint")} onClick={() => playJoker("audioHint")}>
+          <IconSound /> Sesli ipucu
+        </button>
+        <span className="feedback ellipsis" style={{ maxWidth: 220 }} title={lastLog ?? ""}>
+          {feedback ?? lastLog}
+        </span>
+      </footer>
     </div>
   );
 }
