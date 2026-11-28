@@ -61,6 +61,7 @@ export function registerSocketHandlers(io: IO): void {
       room.engine?.dispose();
       room.engine = null;
       room.phase = "lobby";
+      room.log = [];
       broadcast(room);
     });
 

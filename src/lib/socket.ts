@@ -10,8 +10,10 @@ export function getSocket() {
   return socket;
 }
 
+// Player id is per tab (sessionStorage) so two tabs on one computer are two
+// players, while a page refresh keeps you in the same seat.
 const key = (code: string) => `player:${code.toUpperCase()}`;
-export const savePlayerId = (code: string, id: string) => localStorage.setItem(key(code), id);
-export const loadPlayerId = (code: string) => localStorage.getItem(key(code)) ?? undefined;
+export const savePlayerId = (code: string, id: string) => sessionStorage.setItem(key(code), id);
+export const loadPlayerId = (code: string) => sessionStorage.getItem(key(code)) ?? undefined;
 export const saveName = (name: string) => localStorage.setItem("name", name);
 export const loadName = () => (typeof window === "undefined" ? "" : localStorage.getItem("name") ?? "");

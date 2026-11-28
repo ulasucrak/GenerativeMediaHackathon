@@ -4,7 +4,8 @@
  */
 import { customAlphabet, nanoid } from "nanoid";
 import type { GameMode, RoomState } from "../shared/types";
-import { RoundEngine, type BoardSpec } from "./round-engine";
+import { RoundEngine, STAGES_PER_WORD, type BoardSpec } from "./round-engine";
+import { DrawingJob } from "./drawing-job";
 import * as falApi from "./fal";
 
 const roomCode = customAlphabet("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 5);
@@ -15,6 +16,8 @@ interface Player {
   socketId: string | null;
   score: number;
   pickedWord: string | null;
+  /** Drawing chain started the moment the word was picked. */
+  job: DrawingJob | null;
 }
 
 export class Room {
@@ -42,7 +45,7 @@ export class Room {
       return existing;
     }
     if (this.players.size >= this.maxPlayers) return null;
-    const p: Player = { id: nanoid(10), name: name.slice(0, 24) || "Oyuncu", socketId, score: 0, pickedWord: null };
+    const p: Player = { id: nanoid(10), name: name.slice(0, 24) || "Oyuncu", socketId, score: 0, pickedWord: null, job: null };
     this.players.set(p.id, p);
     if (!this.hostId) this.hostId = p.id;
     return p;
@@ -54,8 +57,13 @@ export class Room {
 
   pickWord(playerId: string, word: string): void {
     const p = this.players.get(playerId);
-    if (!p || this.phase !== "lobby" && this.phase !== "picking") return;
-    p.pickedWord = word.trim().slice(0, 40) || null;
+    if (!p || (this.phase !== "lobby" && this.phase !== "picking")) return;
+    const w = word.trim().slice(0, 40) || null;
+    if (w === p.pickedWord) return;
+    p.pickedWord = w;
+    // Start drawing right away so the chain is (mostly) ready when the round starts.
+    p.job?.cancel();
+    p.job = w ? new DrawingJob(w, STAGES_PER_WORD) : null;
     this.phase = "picking";
     this.broadcast(this);
   }
@@ -76,8 +84,8 @@ export class Room {
     if (this.mode === "duel") {
       const [a, b] = ps;
       specs = [
-        { ownerId: a.id, word: a.pickedWord!, guesserIds: [b.id] },
-        { ownerId: b.id, word: b.pickedWord!, guesserIds: [a.id] },
+        { ownerId: a.id, word: a.pickedWord!, guesserIds: [b.id], job: a.job ?? undefined },
+        { ownerId: b.id, word: b.pickedWord!, guesserIds: [a.id], job: b.job ?? undefined },
       ];
     } else {
       const [word] = await falApi.suggestWords(1);
@@ -92,7 +100,10 @@ export class Room {
         if (p) p.score += pts;
       },
     });
-    for (const p of ps) p.pickedWord = null;
+    for (const p of ps) {
+      p.pickedWord = null;
+      p.job = null; // now owned by the engine
+    }
     void this.engine.start();
   }
 

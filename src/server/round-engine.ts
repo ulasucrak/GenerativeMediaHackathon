@@ -10,8 +10,9 @@
  *   party: 1 AI board, everyone guesses, earlier correct guesses score more
  */
 import { nanoid } from "nanoid";
-import type { BoardPublic, DrawingStage, GameMode, GuessResult, JokerType, RoundPhase } from "../shared/types";
+import type { BoardPublic, GameMode, GuessResult, JokerType, RoundPhase } from "../shared/types";
 import * as falApi from "./fal";
+import { DrawingJob } from "./drawing-job";
 
 export const REVEAL_INTERVAL_MS = Number(process.env.REVEAL_INTERVAL_MS ?? 8000);
 export const STAGES_PER_WORD = Number(process.env.STAGES_PER_WORD ?? 5);
@@ -20,6 +21,8 @@ export interface BoardSpec {
   ownerId: string | "ai";
   word: string;
   guesserIds: string[];
+  /** Pre-started generation for this word, if any (see Room.pickWord). */
+  job?: DrawingJob;
 }
 
 interface Board {
@@ -27,8 +30,7 @@ interface Board {
   ownerId: string | "ai";
   word: string;
   guesserIds: string[];
-  parts: string[];
-  stages: DrawingStage[];
+  job: DrawingJob;
   revealedCount: number;
   solvedBy: string[]; // party mode: several players can solve
   videoUrl?: string;
@@ -40,6 +42,12 @@ export interface RoundCallbacks {
   onLog: (line: string) => void;
   onScore: (playerId: string, points: number) => void;
 }
+
+const JOKER_NAMES: Record<JokerType, string> = {
+  doubleGuess: "Çift tahmin",
+  animate: "Canlandır",
+  audioHint: "Sesli ipucu",
+};
 
 export function normalizeGuess(s: string): string {
   return s
@@ -60,6 +68,7 @@ export class RoundEngine {
   private doubleGuessArmed = new Set<string>(); // playerId
   private usedJokers = new Map<string, Set<JokerType>>();
   private disposed = false;
+  private unsubscribers: (() => void)[] = [];
 
   constructor(
     private readonly mode: GameMode,
@@ -71,64 +80,51 @@ export class RoundEngine {
       ownerId: s.ownerId,
       word: s.word,
       guesserIds: s.guesserIds,
-      parts: [],
-      stages: [],
+      job: s.job && !s.job.error ? s.job : new DrawingJob(s.word, STAGES_PER_WORD),
       revealedCount: 0,
       solvedBy: [],
     }));
   }
 
-  /** Kick off generation for every board and start the reveal loop. */
+  /** Wait for stage 1 of every board, then start the synced reveal loop. */
   async start(): Promise<void> {
     this.phase = "generating";
+    for (const b of this.boards) {
+      this.unsubscribers.push(
+        b.job.onUpdate(() => {
+          if (b.job.error && this.phase !== "finished") {
+            this.cb.onLog(`Çizim hatası: ${b.job.error}`);
+            // A board that can't be drawn would stall the synced reveal.
+            this.finish();
+          } else this.cb.onChange();
+        }),
+      );
+    }
     this.cb.onChange();
-    // Generate boards in parallel; each board's stages are sequential.
-    const jobs = this.boards.map((b) => this.generateBoard(b));
-    // Begin revealing as soon as stage 1 of every board is ready.
-    await this.waitUntil(() => this.boards.every((b) => b.stages[0]?.imageUrl));
-    if (this.disposed) return;
+    await this.waitUntil(() => this.phase === "finished" || this.boards.every((b) => b.job.readyCount > 0));
+    if (this.disposed || (this.phase as RoundPhase) === "finished") return;
     this.phase = "revealing";
     this.revealNext();
-    void Promise.allSettled(jobs);
-  }
-
-  private async generateBoard(b: Board): Promise<void> {
-    try {
-      b.parts = await falApi.splitIntoParts(b.word, STAGES_PER_WORD);
-      b.stages = b.parts.map((partLabel, index) => ({ index, partLabel, imageUrl: null }));
-      this.cb.onChange();
-      let prev: string | null = null;
-      for (const stage of b.stages) {
-        if (this.disposed) return;
-        stage.imageUrl = prev
-          ? await falApi.addPart(prev, stage.partLabel, stage.index + 1)
-          : await falApi.drawFirstStage(stage.partLabel);
-        prev = stage.imageUrl;
-        this.cb.onChange();
-      }
-    } catch (err) {
-      this.cb.onLog(`Çizim hatası: ${(err as Error).message}`);
-    }
   }
 
   /** Reveal the next stage on all boards, in sync. Waits if a stage isn't generated yet. */
   private revealNext(): void {
     if (this.disposed || this.phase !== "revealing") return;
     const canReveal = this.boards.every(
-      (b) => b.revealedCount < b.stages.length && b.stages[b.revealedCount]?.imageUrl,
+      (b) => b.revealedCount < b.job.readyCount,
     );
-    const allDone = this.boards.every((b) => b.stages.length > 0 && b.revealedCount >= b.stages.length);
-
-    if (allDone) {
-      // Give one last interval to guess the final drawing, then end.
-      this.schedule(() => this.finish());
+    if (!canReveal) {
+      // Next stage still generating: poll quietly, keep the visible countdown as is.
+      if (this.timer) clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.revealNext(), 500);
       return;
     }
-    if (canReveal) {
-      for (const b of this.boards) b.revealedCount++;
-      this.cb.onChange();
-    }
-    this.schedule(() => this.revealNext(), canReveal ? REVEAL_INTERVAL_MS : 500);
+    for (const b of this.boards) b.revealedCount++;
+    const lastStage = this.boards.every((b) => b.job.stages.length > 0 && b.revealedCount >= b.job.stages.length);
+    // After the last stage, give one more interval to guess, then end the round.
+    this.schedule(() => (lastStage ? this.finish() : this.revealNext()));
+    // Broadcast after scheduling so clients get the fresh nextRevealAt.
+    this.cb.onChange();
   }
 
   private schedule(fn: () => void, ms = REVEAL_INTERVAL_MS): void {
@@ -163,7 +159,7 @@ export class RoundEngine {
       this.finish();
     } else {
       // Party: earlier stage => more points.
-      const points = Math.max(1, board.stages.length - board.revealedCount + 1) * 100;
+      const points = Math.max(1, board.job.stages.length - board.revealedCount + 1) * 100;
       this.cb.onScore(playerId, points);
       if (board.guesserIds.every((id) => board.solvedBy.includes(id))) this.finish();
       else this.cb.onChange();
@@ -178,13 +174,16 @@ export class RoundEngine {
     if (!board || !board.guesserIds.includes(playerId)) return;
     used.add(joker);
     this.usedJokers.set(playerId, used);
+    const label = JOKER_NAMES[joker];
+    if (joker !== "doubleGuess") this.cb.onLog(`${label} jokeri hazırlanıyor…`);
+    this.cb.onChange();
 
     switch (joker) {
       case "doubleGuess":
         this.doubleGuessArmed.add(playerId);
         break;
       case "animate": {
-        const current = board.stages[board.revealedCount - 1]?.imageUrl;
+        const current = board.job.stages[board.revealedCount - 1]?.imageUrl;
         if (current) board.videoUrl = (await falApi.animate(current)) ?? undefined;
         break;
       }
@@ -192,8 +191,8 @@ export class RoundEngine {
         board.audioUrl = (await falApi.audioHint(board.word)) ?? undefined;
         break;
     }
-    this.cb.onLog(`Joker kullanıldı: ${joker}`);
-    this.cb.onChange();
+    const noEffect = joker !== "doubleGuess" && falApi.MOCK_MODE;
+    this.cb.onLog(`${label} jokeri kullanıldı${noEffect ? " (mock modda etkisi yok)" : ""}.`);
   }
 
   jokersLeft(playerId: string): JokerType[] {
@@ -206,13 +205,19 @@ export class RoundEngine {
     this.phase = "finished";
     this.nextRevealAt = null;
     if (this.timer) clearTimeout(this.timer);
-    for (const b of this.boards) b.revealedCount = b.stages.length;
+    // Show whatever has been drawn so far and stop paying for the rest.
+    for (const b of this.boards) {
+      b.revealedCount = b.job.readyCount;
+      b.job.cancel();
+    }
     this.cb.onChange();
   }
 
   dispose(): void {
     this.disposed = true;
     if (this.timer) clearTimeout(this.timer);
+    for (const off of this.unsubscribers) off();
+    for (const b of this.boards) b.job.cancel();
   }
 
   /** Board view safe to send to clients: hides unrevealed stages and the word. */
@@ -222,9 +227,9 @@ export class RoundEngine {
       id: b.id,
       ownerId: b.ownerId,
       guesserIds: b.guesserIds,
-      stages: b.stages.slice(0, b.revealedCount),
+      stages: b.job.stages.slice(0, b.revealedCount),
       revealedCount: b.revealedCount,
-      totalStages: b.stages.length || STAGES_PER_WORD,
+      totalStages: b.job.stages.length || STAGES_PER_WORD,
       word: finished ? b.word : undefined,
       solvedBy: b.solvedBy[0],
       videoUrl: b.videoUrl,

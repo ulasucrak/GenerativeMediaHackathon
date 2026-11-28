@@ -11,7 +11,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, sans-serif; }
-.container { max-width: 960px; margin: 0 auto; padding: 16px; }
+.container { max-width: 1200px; margin: 0 auto; padding: 16px; }
 h1 { margin: 8px 0 16px; }
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -21,7 +21,10 @@ button { padding: 10px 14px; border-radius: 8px; border: 0; background: var(--ac
 button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 .muted { color: var(--muted); }
-.stage-img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border-radius: 8px; border: 1px solid var(--border); }
+.stage-img { display: block; width: 100%; max-height: 55vh; margin: 0 auto; aspect-ratio: 1; object-fit: contain; background: #fff; border-radius: 8px; border: 1px solid var(--border); }
 .thumbs { display: flex; gap: 4px; margin-top: 8px; }
 .thumbs img { width: 48px; height: 48px; object-fit: contain; background: #fff; border-radius: 4px; }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--border); font-size: 12px; }
+.duel-grid { display: grid; gap: 16px; grid-template-columns: 2fr 1fr; align-items: start; }
+.duel-grid .card.small .stage-img { max-height: 30vh; }
+@media (max-width: 800px) { .duel-grid { grid-template-columns: 1fr; } }
