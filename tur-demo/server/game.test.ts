@@ -138,12 +138,8 @@ test("jokerler: büyüteç yalnızca kullanana, her joker maçta 1 kez", async (
   assert.match(decodeURIComponent(r.r.imageUrl!), /R5/);
   assert.ok(last().panels.every((p) => !p.imageUrl?.includes("R5")), "herkese açık görsel değişmemeli");
   assert.throws(() => room.useJoker(a.id, "zoom"), /zaten kullandın/);
-  assert.deepEqual(last().players.find((p) => p.id === a.id)?.jokersLeft, ["audio", "animate"]);
+  assert.deepEqual(last().players.find((p) => p.id === a.id)?.jokersLeft, ["animate"]);
 
-  room.useJoker(a.id, "audio");
-  await new Promise((r) => setTimeout(r, 400));
-  const audio = jokers.find((j) => j.r.kind === "audio");
-  assert.match(audio?.r.hintText ?? "", /5 harfli/);
 
   room.useJoker(b.id, "animate");
   assert.ok(jokers.some((j) => j.r.kind === "animate" && j.r.pending && j.to === b.id));

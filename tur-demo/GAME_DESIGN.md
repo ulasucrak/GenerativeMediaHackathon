@@ -90,8 +90,7 @@ chat'te tahminin yanında durur (sunucu ayrı kanaldan yalnızca ona yollar; tes
   kullanana gösterilir (panel köşesinde küçük resim, tıklayınca büyür). ~15 sn.
   (Önce "Göz at: sonraki round'u önden gör" denendi; zincir round'ların hemen önünde gittiği için görsel tam
   herkese açılacağı anda geliyordu, işe yaramadı.)
-- **🔊 Sesli ipucu:** Kelime kilitlenince LLM kelimeyi söylemeyen kısa bir Türkçe ipucu üretir; joker kullanılınca
-  `fal-ai/elevenlabs/tts/multilingual-v2` ile seslendirilir (~2 sn), metin de chat üstünde görünür.
+- **🔊 Sesli ipucu: KALDIRILDI** (takım kararı). Önceden ElevenLabs TTS ile Türkçe ipucu okuyordu.
 - **🎬 Canlandır:** Mevcut çizim `fal-ai/wan/v2.2-5b/image-to-video` ile kısa videoya döner (~23 sn), yalnızca kullananın
   panelinde oynar. Ölçülen alternatifler: Hailuo-02-fast 70 sn, LTX-13B-distilled 121 sn, Kling 1.6 274 sn.
 - Ulaş'ın "Çift tahmin" jokeri alınmadı: tahmin hakkı sınırsız olduğu için anlamı yok.
@@ -100,9 +99,9 @@ chat'te tahminin yanında durur (sunucu ayrı kanaldan yalnızca ona yollar; tes
 
 | İş | Model | Süre |
 |---|---|---|
-| LLM (plan, sıcak/soğuk, ipucu) | `openrouter/router` → `google/gemini-2.5-flash` | ~1,3 sn |
+| LLM (plan, sıcak/soğuk) | `openrouter/router` → `google/gemini-2.5-flash` | ~1,3 sn |
 | Çizim zinciri + Büyüteç | `google/nano-banana-2.1/edit` (gpt-image-2.6 de denendi) | adım ~10-18 sn |
-| TTS (Türkçe) | `fal-ai/elevenlabs/tts/multilingual-v2` (alternatif `fal-ai/minimax/speech-02-turbo`) | ~2-3 sn |
+| TTS (Türkçe, şu an kullanılmıyor) | `fal-ai/elevenlabs/tts/multilingual-v2` (alternatif `fal-ai/minimax/speech-02-turbo`) | ~2-3 sn |
 | Video (Canlandır) | `fal-ai/wan/v2.2-5b/image-to-video` | ~23 sn |
 
 Not (bulut ortamı): Node'un `fetch`'i proxy'yi kendiliğinden kullanmıyor, scriptler `NODE_USE_ENV_PROXY=1` ile çalıştırılmalı.
@@ -146,6 +145,13 @@ Script: `experiments/ladder.mjs`, karşılaştırma görseli: `experiments/sheet
 - [x] F4 (bulut): Playwright ile masaüstü + telefon tam maç, mock ve gerçek fal (`scripts/e2e.mjs`)
 - [ ] F4 (yerel): gerçek telefonla aynı Wi-Fi'da QR testi
 - [ ] F5: Ulaş'ın demosuyla karşılaştırma ve birleştirme
+
+## Mock mod
+
+`FAL_KEY` yoksa (ya da `AI_MODE=mock`) yapay zekâ kapalıdır: görseller "Yapay zekâ kapalı · FAL_KEY yok" yazan
+yer tutucu kartlardır, sıcak/soğuk yalnızca yazım benzerliğine bakar. Bu durum lobide kırmızı uyarı, oyunda
+üst barda "AI kapalı" rozeti ve sunucu terminalinde uyarıyla gösterilir. Gerçek oyun için `tur-demo/.env`
+içine `FAL_KEY=...` yazılıp sunucu yeniden başlatılmalı.
 
 ## Ertelenenler / ekstralar
 

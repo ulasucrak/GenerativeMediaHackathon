@@ -18,8 +18,8 @@ export type Phase =
 export type Temperature = "freezing" | "cold" | "warm" | "hot" | "burning";
 
 /** Maç boyunca her oyuncunun her jokeri 1 kez */
-export type JokerKind = "zoom" | "audio" | "animate";
-export const JOKERS: JokerKind[] = ["zoom", "audio", "animate"];
+export type JokerKind = "zoom" | "animate";
+export const JOKERS: JokerKind[] = ["zoom", "animate"];
 
 /** Joker sonucu yalnızca kullanan oyuncuya gider */
 export interface JokerResult {
@@ -29,9 +29,6 @@ export interface JokerResult {
   turNo: number;
   /** zoom: yalnızca bu oyuncu için çizilen büyüteçli detay görseli */
   imageUrl?: string;
-  /** audio: ipucu metni ve sesi */
-  hintText?: string;
-  audioUrl?: string | null;
   /** animate: hazırlanıyor (pending) ya da hazır video */
   pending?: boolean;
   videoUrl?: string | null;
@@ -127,6 +124,8 @@ export interface RoomState {
   panels: PanelPublic[];
   lastTur: TurResult | null;
   matchWinnerId: string | null;
+  /** Yapay zekâ kapalı mı (FAL_KEY yok → yer tutucu görseller) */
+  mockAi: boolean;
   /** Sunucunun şu anki saati; istemci saat farkını düzeltmek için kullanır */
   serverNow: number;
 }

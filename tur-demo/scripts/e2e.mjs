@@ -12,9 +12,9 @@ const URL = process.argv[2] ?? "http://localhost:3000";
 const SHOTS = process.argv[3] ?? "e2e-shots";
 const SCALE = Number(process.argv[4] ?? 1);
 const LONG = Number(process.env.E2E_TIMEOUT ?? 60_000);
-/** Gerçek AI: Sesli ipucu ve Canlandır jokerlerini de dener */
+/** Gerçek AI: Canlandır jokerini de dener */
 const REAL = process.env.E2E_REAL === "1";
-const seen = { hint: false, video: false, peek: false };
+const seen = { video: false, peek: false };
 mkdirSync(SHOTS, { recursive: true });
 
 const errors = [];
@@ -129,16 +129,10 @@ for (let tur = 1; tur <= 5; tur++) {
       if (leaked) throw new Error("Rakibin sıcaklık etiketi host'a sızdı");
     }
     if (REAL && tur === 2 && round === 1) {
-      await host.getByRole("button", { name: /Sesli ipucu/ }).click();
       await phone.getByRole("button", { name: /Canlandır/ }).click();
       await host.getByRole("button", { name: /Büyüteç/ }).click();
     }
     if (REAL && tur === 2) {
-      if (!seen.hint && (await host.$(".hint-banner"))) {
-        seen.hint = true;
-        step(`  ipucu: ${await host.textContent(".hint-banner")}`);
-        await shot(host, "joker-hint");
-      }
       if (!seen.video && (await phone.$("video.art"))) {
         seen.video = true;
         await phone.waitForTimeout(1500);
@@ -185,7 +179,7 @@ step("rövanş başladı");
 await peekWatch;
 step(`büyüteç ${seen.peek ? "✓" : "görülmedi"}`);
 if (!seen.peek) process.exitCode = 1;
-if (REAL) step(`jokerler: ipucu ${seen.hint ? "✓" : "görülmedi"}, video ${seen.video ? "✓" : "görülmedi"}`);
+if (REAL) step(`jokerler: video ${seen.video ? "✓" : "görülmedi"}`);
 await browser.close();
 if (errors.length) {
   console.log("KONSOL HATALARI:\n" + errors.join("\n"));

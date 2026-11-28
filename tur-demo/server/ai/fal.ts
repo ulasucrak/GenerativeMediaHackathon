@@ -19,7 +19,6 @@ const MODELS = {
   llm: process.env.FAL_LLM_MODEL ?? "openrouter/router",
   llmUnderlying: process.env.FAL_LLM_UNDERLYING ?? "google/gemini-2.5-flash",
   edit: process.env.FAL_EDIT_MODEL ?? "google/nano-banana-2.1/edit",
-  tts: process.env.FAL_TTS_MODEL ?? "fal-ai/elevenlabs/tts/multilingual-v2",
   video: process.env.FAL_VIDEO_MODEL ?? "fal-ai/wan/v2.2-5b/image-to-video",
 };
 const STRATEGY = process.env.DRAW_STRATEGY === "reverse" ? "reverse" : "chain";
@@ -182,20 +181,6 @@ Respond with JSON only: {"score": <number>}`,
         rateCache.set(key, cached);
       }
       return cached;
-    },
-
-    async makeHint(word) {
-      const out = await llm(
-        `Secret word: "${word}" (Turkish). Write ONE short, playful spoken hint in Turkish (max 12 words) for a guessing game.
-Never say the word, its root, a translation or a rhyme of it. Respond with JSON only: {"hint": "..."}`,
-        "You write hints for a Turkish word guessing game. You always answer with JSON only.",
-      );
-      return extractJson<{ hint: string }>(out).hint.trim();
-    },
-
-    async speak(text) {
-      const out = await falRun<{ audio: { url: string } }>(MODELS.tts, { text });
-      return out.audio.url;
     },
 
     async zoom(imageUrl, word) {

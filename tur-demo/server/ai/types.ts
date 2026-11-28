@@ -12,10 +12,6 @@ export interface AiService {
   startDrawing(word: string, rounds: number): DrawingJob;
   /** Tahminin gizli kelimeye anlamsal yakınlığı, 0-100 */
   rateGuess(word: string, guess: string): Promise<number>;
-  /** Kelimeyi söylemeyen kısa Türkçe ipucu (kelime kilitlenince önceden üretilir) */
-  makeHint(word: string): Promise<string>;
-  /** Metni Türkçe seslendirir; ses URL'si (mock'ta null) */
-  speak(text: string): Promise<string | null>;
   /** Büyüteç jokeri: mevcut çizime kelimeyi ele veren bir detayın yakın planını ekler */
   zoom(imageUrl: string, word: string): Promise<string>;
   /** Görseli kısa bir videoya çevirir; video URL'si (mock'ta null) */

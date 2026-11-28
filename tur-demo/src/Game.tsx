@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { levelName, type JokerKind, type PanelPublic, type PlayerPublic, type RoomState } from "../shared/protocol.ts";
 import { navigate } from "./App.tsx";
-import { phaseProgress, playHintAudio, useNow, type JokerView } from "./net.ts";
+import { phaseProgress, useNow, type JokerView } from "./net.ts";
 import type { GameApi } from "./Room.tsx";
 import { Avatar, PencilLoader, TempChip, TimerBar } from "./ui.tsx";
 
@@ -95,6 +95,11 @@ function TopBar({ state, players, progress, meId }: { state: RoomState; players:
         </div>
       </div>
 
+      {state.mockAi && (
+        <span className="badge mock" title="FAL_KEY yok: gerçek çizim üretilmiyor">
+          AI kapalı
+        </span>
+      )}
       <div className={`scoreboard n${list.length}`} aria-label="Skor">
         {list.length === 2 ? (
           <>
@@ -337,7 +342,6 @@ function Panel({
 
 const JOKER_UI: Record<JokerKind, { icon: string; label: string; hint: string }> = {
   zoom: { icon: "🔍", label: "Büyüteç", hint: "Yapay zekâ yalnızca sana kelimeyi ele veren bir detayı yakından çizer (~15 sn)" },
-  audio: { icon: "🔊", label: "Sesli ipucu", hint: "Yapay zekâ sana sesli bir ipucu fısıldar" },
   animate: { icon: "🎬", label: "Canlandır", hint: "Çizim kısa bir videoya dönüşür (~25 sn)" },
 };
 
@@ -360,9 +364,6 @@ function ChatBox({
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const canGuess = state.phase === "guessing";
-  const hintView = targetId ? game.jokers[`${state.turNo}:${targetId}`] : undefined;
-  const hint = hintView?.hintText;
-  const hintAudioUrl = hintView?.audioUrl;
   const targetPanel = state.panels.find((p) => p.ownerId === targetId);
 
   useEffect(() => {
@@ -408,15 +409,6 @@ function ChatBox({
           );
         })}
       </div>
-
-      {hint &&
-        (hintAudioUrl ? (
-          <button type="button" className="hint-banner" onClick={() => void playHintAudio(hintAudioUrl)} title="Tekrar dinle">
-            🔊 İpucu: {hint} ↻
-          </button>
-        ) : (
-          <div className="hint-banner">🔊 İpucu: {hint}</div>
-        ))}
 
       <div className="jokers" aria-label="Jokerler">
         {(Object.keys(JOKER_UI) as JokerKind[]).map((k) => {

@@ -54,33 +54,8 @@ export function emitAck<T = {}>(fn: (s: GameSocket, ack: (r: AckRes<T>) => void)
 export interface JokerView {
   zoomUrl?: string;
   zoomPending?: boolean;
-  hintText?: string;
-  audioUrl?: string;
   videoUrl?: string;
   videoPending?: boolean;
-}
-
-/* ---------------------------- sesli ipucu (iOS) --------------------------- */
-// iOS Safari, dokunuştan saniyeler sonra (sunucu cevabı gelince) çağrılan play()'i engeller.
-// Bu yüzden tek bir <audio> öğesi joker'e dokunulduğu anda sessiz bir klip çalınarak "açılır",
-// ses gelince aynı öğede çalınır.
-const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
-let hintAudio: HTMLAudioElement | null = null;
-
-/** Kullanıcı dokunuşunun içinde (senkron) çağrılmalı. */
-export function primeHintAudio() {
-  hintAudio ??= new Audio();
-  hintAudio.src = SILENT_WAV;
-  void hintAudio.play().catch(() => {});
-}
-
-export function playHintAudio(url: string): Promise<boolean> {
-  hintAudio ??= new Audio();
-  hintAudio.src = url;
-  return hintAudio.play().then(
-    () => true,
-    () => false,
-  );
 }
 
 /* -------------------------------- useGame -------------------------------- */
@@ -137,8 +112,6 @@ export function useGame(code: string) {
     const onJoker = (r: JokerResult) => {
       const key = `${r.turNo}:${r.ownerId}`;
       if (r.error) notify(r.error);
-      if (r.kind === "audio" && r.audioUrl)
-        void playHintAudio(r.audioUrl).then((ok) => ok || notify("Sesi dinlemek için ipucu şeridine dokun"));
       setJokers((prev) => {
         const cur = { ...prev[key] };
         if (r.kind === "zoom") {
@@ -151,9 +124,6 @@ export function useGame(code: string) {
               setJokers((p) => ({ ...p, [key]: { ...p[key], zoomPending: false, zoomUrl: url } }));
             img.src = url;
           }
-        } else if (r.kind === "audio" && r.hintText) {
-          cur.hintText = r.hintText;
-          if (r.audioUrl) cur.audioUrl = r.audioUrl;
         } else if (r.kind === "animate") {
           cur.videoPending = !!r.pending;
           if (r.videoUrl) cur.videoUrl = r.videoUrl;
@@ -204,10 +174,7 @@ export function useGame(code: string) {
     lock: (word: string) => run((s, ack) => s.emit("word:lock", { word }, ack)),
     unlock: () => run((s, ack) => s.emit("word:unlock", ack)),
     guess: (text: string) => run((s, ack) => s.emit("guess:send", { text }, ack)),
-    joker: (kind: JokerKind, ownerId?: string) => {
-      if (kind === "audio") primeHintAudio();
-      return run((s, ack) => s.emit("joker:use", { kind, ownerId }, ack));
-    },
+    joker: (kind: JokerKind, ownerId?: string) => run((s, ack) => s.emit("joker:use", { kind, ownerId }, ack)),
   };
 
   // Bu round'un görsellerini önceden indir; hepsi inince sunucuya haber ver (aynı anda açılsın diye)

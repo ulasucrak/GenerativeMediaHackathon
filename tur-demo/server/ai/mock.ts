@@ -3,37 +3,22 @@ import { chainJob, type AiService } from "./types.ts";
 
 const STAGE_MS = Number(process.env.MOCK_STAGE_MS ?? 2500);
 
-const STYLES = [
-  { bg: "#ffffff", fg: "#111", fill: "none", label: "Çizgi" },
-  { bg: "#ffffff", fg: "#333", fill: "#bbb", label: "Gölge" },
-  { bg: "#d9d9d9", fg: "#222", fill: "#999", label: "Ortam" },
-  { bg: "#bfe3ff", fg: "#7a3b00", fill: "#f4a63a", label: "Renk" },
-  { bg: "#bfe3ff", fg: "#7a3b00", fill: "#f4a63a", label: "İşaret" },
-];
+const STYLES = [{ label: "Çizgi" }, { label: "Gölge" }, { label: "Ortam" }, { label: "Renk" }, { label: "İşaret" }];
 
-function hash(s: string): number {
-  let h = 2166136261;
-  for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return h >>> 0;
-}
-
-/** Kelimeyi ele vermeyen, round'a göre "detaylanan" yer tutucu SVG. */
-export function mockImage(word: string, round: number): string {
+/**
+ * Yapay zekâ kapalıyken (FAL_KEY yok) gösterilen yer tutucu: açıkça "çizim yok" der,
+ * round numarası ve seviyesi okunur ki akış yine test edilebilsin.
+ */
+export function mockImage(_word: string, round: number): string {
   const st = STYLES[Math.min(round, STYLES.length - 1)];
-  const h = hash(word);
-  const shapes = Array.from({ length: 2 + round }, (_, k) => {
-    const x = 120 + ((h >>> (k * 3)) % 260);
-    const y = 140 + ((h >>> (k * 5)) % 220);
-    const r = 30 + ((h >>> (k * 7)) % 50);
-    return k % 2
-      ? `<rect x="${x - r}" y="${y - r}" width="${r * 2}" height="${r * 1.4}" rx="10" fill="${st.fill}" stroke="${st.fg}" stroke-width="5"/>`
-      : `<circle cx="${x}" cy="${y}" r="${r}" fill="${st.fill}" stroke="${st.fg}" stroke-width="5"/>`;
-  }).join("");
-  const marker =
-    round >= 4
-      ? `<circle cx="380" cy="150" r="70" fill="none" stroke="#e00" stroke-width="8"/><path d="M250 300 L330 200" stroke="#e00" stroke-width="8"/>`
-      : "";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" fill="${st.bg}"/>${shapes}${marker}<text x="20" y="490" font-family="sans-serif" font-size="22" fill="#555">MOCK · R${round + 1} ${st.label}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<rect width="512" height="512" fill="#f4f1ea"/>
+<rect x="24" y="24" width="464" height="464" rx="24" fill="none" stroke="#b9b2a5" stroke-width="4" stroke-dasharray="14 12"/>
+<text x="256" y="200" font-family="sans-serif" font-size="64" text-anchor="middle">🎨</text>
+<text x="256" y="262" font-family="sans-serif" font-size="30" font-weight="700" fill="#5d5866" text-anchor="middle">Yapay zekâ kapalı</text>
+<text x="256" y="300" font-family="sans-serif" font-size="20" fill="#8a8492" text-anchor="middle">FAL_KEY yok, gerçek çizim üretilmedi</text>
+<text x="256" y="370" font-family="sans-serif" font-size="26" font-weight="700" fill="#1d1b26" text-anchor="middle">R${round + 1} · ${st.label}</text>
+</svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
@@ -47,13 +32,6 @@ export const mockAi: AiService = {
   },
   async rateGuess(word, guess) {
     return spellingScore(word, guess);
-  },
-  async makeHint(word) {
-    return `Mock ipucu: ${[...word].length} harfli bir şey.`;
-  },
-  async speak() {
-    await new Promise((r) => setTimeout(r, 300));
-    return null;
   },
   async zoom(_imageUrl, word) {
     await new Promise((r) => setTimeout(r, Math.min(STAGE_MS, 1500)));

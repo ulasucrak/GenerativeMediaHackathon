@@ -63,8 +63,6 @@ interface Player {
 interface Lock {
   word: string;
   job: DrawingJob;
-  /** Sesli ipucu metni, kilitte önceden üretilir */
-  hint: Promise<string>;
 }
 
 interface Panel extends Lock {
@@ -264,9 +262,7 @@ export class Room {
   /** Kelime kilitlenir kilitlenmez çizim zinciri başlar (round'ları beklemez). */
   private lockInternal(playerId: string, word: string): void {
     const job = this.ai.startDrawing(word, this.settings.roundsPerTur);
-    const hint = this.ai.makeHint(word);
-    hint.catch(() => {});
-    this.locks.set(playerId, { word, job, hint });
+    this.locks.set(playerId, { word, job });
     this.out.mine(playerId, word);
   }
 
@@ -406,11 +402,6 @@ export class Room {
       player.jokersLeft.delete(kind);
       send({ pending: true });
       this.ai.zoom(panel.imageUrl!, panel.word).then((imageUrl) => send({ imageUrl }), fail);
-    } else if (kind === "audio") {
-      player.jokersLeft.delete(kind);
-      panel.hint
-        .then(async (hintText) => send({ hintText, audioUrl: await this.ai.speak(hintText) }))
-        .catch(fail);
     } else {
       player.jokersLeft.delete(kind);
       send({ pending: true });
@@ -545,12 +536,13 @@ export class Room {
       panels,
       lastTur: this.lastTur,
       matchWinnerId: this.matchWinnerId,
+      mockAi: this.ai.name === "mock",
       serverNow: Date.now(),
     };
   }
 }
 
-const JOKER_LABEL: Record<JokerKind, string> = { zoom: "Büyüteç", audio: "Sesli ipucu", animate: "Canlandır" };
+const JOKER_LABEL: Record<JokerKind, string> = { zoom: "Büyüteç", animate: "Canlandır" };
 
 function cleanName(name: string): string {
   return (name ?? "").replace(/\s+/g, " ").trim().slice(0, 16);

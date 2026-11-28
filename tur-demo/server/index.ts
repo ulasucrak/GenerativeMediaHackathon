@@ -92,6 +92,10 @@ attachGame(io, ai);
 http.listen(PORT, () => {
   const ip = lanIp();
   console.log(`\n  Tur Demo hazır (AI: ${ai.name}${PROD ? ", production" : ""})`);
+  if (ai.name === "mock") {
+    console.log("  ⚠️  FAL_KEY yok: YAPAY ZEKÂ KAPALI, görseller yer tutucu olacak.");
+    console.log("     tur-demo/.env dosyasına FAL_KEY=... ekleyip sunucuyu yeniden başlat.");
+  }
   console.log(`  ➜ Bilgisayar: http://localhost:${PORT}`);
   if (ip) console.log(`  ➜ Telefon (aynı Wi-Fi): http://${ip}:${PORT}\n`);
 });

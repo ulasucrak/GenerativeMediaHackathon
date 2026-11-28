@@ -51,6 +51,18 @@ function NamePrompt({ code, error, onJoin, waiting }: { code: string; error: str
   );
 }
 
+export function MockWarning() {
+  return (
+    <div className="mock-warning" role="alert">
+      <b>⚠️ Yapay zekâ kapalı (mock mod)</b>
+      <span>
+        Sunucuda <code>FAL_KEY</code> yok, bu yüzden gerçek çizim yerine yer tutucu görseller gelir. <code>tur-demo/.env</code>{" "}
+        dosyasına <code>FAL_KEY=...</code> ekleyip sunucuyu yeniden başlat.
+      </span>
+    </div>
+  );
+}
+
 const OPTIONS: { key: keyof RoomSettings; label: string; values: number[]; unit: string }[] = [
   { key: "guessSeconds", label: "Tahmin süresi", values: [5, 10, 15, 20], unit: "sn" },
   { key: "pickSeconds", label: "Kelime seçme süresi", values: [15, 30, 45, 60], unit: "sn" },
@@ -150,6 +162,8 @@ function Lobby({ state, game }: { state: RoomState; game: GameApi }) {
             </div>
           ))}
         </div>
+
+        {state.mockAi && <MockWarning />}
 
         {isHost ? (
           <button className="btn primary big" disabled={connected < 2} onClick={() => void game.actions.start()}>
