@@ -73,10 +73,63 @@ denenecek. Sonuçlara göre round sayısı ve kuralları netleşecek. Deneme scr
 - **Tahmin eşleştirme:** Küçük harfe çevirme, Türkçe karakter normalizasyonu. İleride eş anlamlılar ve
   "çok yakın!" uyarısı eklenebilir.
 
+### Ek mekanikler (Ulaş'ın demosundan alınanlar)
+
+**Harf sayısı:** Her panelin altında kelimenin harf kalıbı gösterilir: `_ _ _ _ _ _`
+(çok kelimeliyse boşluk korunur: "deniz feneri" → `_ _ _ _ _   _ _ _ _ _ _`).
+Opsiyon: geç round'larda (R4/R5) bir harf açılır.
+
+**Sıcak / Soğuk:** Yanlış her tahmine bir sıcaklık etiketi döner. Etiketi yalnızca tahmin eden kişi görür, chat'te tahminin yanında durur.
+5 kademe: ❄️ Buz gibi · Soğuk · Ilık · Sıcak · 🔥 Çok sıcak.
+- Kelime kilitlenince LLM 30-40 yakın kelimeyi kademeleriyle önceden üretir. Bu listede olan tahminler **anında** cevaplanır.
+- Listede olmayan tahmin için `openrouter/router` + `google/gemini-2.5-flash` ile 0-100 puan alınır.
+  Ölçüldü: yaklaşık 1,3 sn ("sinema" için "tiyatro" → 75, sıcak).
+  `flash-lite` tutarsız çıktı ("tiyatro" → buz), kullanılmayacak.
+
+**Jokerler** (oyuncu başına, maç boyunca her biri 1 kez):
+- **Çift tahmin:** Bir yanlış tahmin affedilir. Tahmin hakkı sınırı gelirse anlam kazanır, şimdilik
+  yerine **"Süre +5 sn"** düşünülebilir.
+- **Sesli ipucu:** Kelimeyi söylemeyen kısa bir Türkçe ipucu, sesli okunur. İpucu metni kelime kilitlenince önceden üretilir.
+  TTS: `fal-ai/elevenlabs/tts/multilingual-v2` (ölçüldü: yaklaşık 1,9 sn, Türkçe) ya da
+  `fal-ai/minimax/speech-02-turbo` (`language_boost: "Turkish"`, yaklaşık 2,7 sn). Kokoro Türkçe konuşamıyor.
+- **Canlandır:** Mevcut çizim kısa bir videoya dönüşür (image-to-video, örn. Kling).
+  Risk: video üretimi 30-60+ sn sürer, round'lar ise 5-15 sn. Video ancak bir-iki round sonra gelir,
+  bu yüzden "sonraki round'da açılır" diye sunulmalı ya da daha hızlı bir video modeli seçilmeli.
+
+## fal modelleri (bu anahtarla denendi)
+
+| İş | Model | Süre |
+|---|---|---|
+| LLM (plan, sıcak/soğuk, ipucu) | `openrouter/router` → `google/gemini-2.5-flash` | ~1,3 sn |
+| Çizim zinciri | `openai/gpt-image-2.6/sunburst/edit` (quality low) / `google/nano-banana-2.1/edit` | adım ~10-13 sn |
+| TTS (Türkçe) | `fal-ai/elevenlabs/tts/multilingual-v2`, `fal-ai/minimax/speech-02-turbo` | ~2-3 sn |
+| Video (Canlandır) | henüz denenmedi | — |
+
+Not (bulut ortamı): Node'un `fetch`'i proxy'yi kendiliğinden kullanmıyor, scriptler `NODE_USE_ENV_PROXY=1` ile çalıştırılmalı.
+Bulutta `FAL_KEY` ortamda tanımlı değil, proxy anahtarı `queue.fal.run` isteklerine kendisi ekliyor.
+Yerelde `.env` içine `FAL_KEY` yazılır.
+
+## Detay Merdiveni denemesi: sonuçlar (F0.5)
+
+Script: `experiments/ladder.mjs`, karşılaştırma görseli: `experiments/sheet.png`.
+4 kelime gpt-image ile, 2 kelime nano-banana ile denendi (sinema, cyborg, deniz feneri, kahve).
+
+- **Merdiven çalışıyor.** Edit zinciri sahneyi tutarlı koruyor, her round belirgin şekilde kolaylaşıyor
+  (çizgi → gölge → ortam → renk → işaret).
+- **nano-banana-2.1 daha iyi:** daha hızlı (adım 13-17 sn, gpt'de 17-24 sn) ve R2'de daha temiz kurşun kalem görünümü veriyor.
+  gpt-image R2'de "gölge" komutunu siyah leke/arka plan olarak yorumlayabiliyor.
+- **R1 bazen fazla kolay:** "kahve" için kahve çekirdeği, "sinema" için film makarası seçildi.
+  Sanat yönetmeni promptu R1'de daha dolaylı/kısmi bir nesne seçmeye zorlanmalı.
+- **R5 hedefi bazen boş:** "boş perde" gibi bir hedef seçilince büyüteç boş kalıyor. Kural: R5 detayı somut,
+  ayırt edici bir nesne olmalı.
+- **Süre riski:** Tüm zincir 70-110 sn sürüyor. R1 kilitten yaklaşık 13 sn sonra hazır oluyor, sonraki round'lar adım başı
+  ~15 sn gecikmeyle geliyor. Tahmin süresi 10 sn olunca zincir round'ları biraz geriden takip eder.
+  Kalem animasyonu bu bekleyişi örter. Daha hızlı model ya da düşük çözünürlük de denenebilir.
+
 ## Durum
 
 - [x] F0: Kurgu netleştirme, bu doküman
-- [ ] F0.5: Detay merdiveni prompt denemesi (fal)
+- [x] F0.5: Detay merdiveni prompt denemesi (fal), sonuçlar yukarıda
 - [ ] F1: Sunucu: Maç/Tur/Round durum makinesi, oda/QR, socket (mock mod)
 - [ ] F2: Arayüz: intro'lar, süre çubukları, bölünmüş ekran, kalem animasyonu, chat, perde, skor
 - [ ] F3: fal: sanat yönetmeni promptu ve zincir entegrasyonu
