@@ -7,7 +7,7 @@
  */
 import nextEnv from "@next/env";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
 
 nextEnv.loadEnvConfig(process.cwd(), true);
 const { DrawingJob } = await import("../src/server/drawing-job");
@@ -26,7 +26,7 @@ await Promise.all(jobs.map((j) => new Promise<void>((res) => { const off = j.onU
 const cell = async (buf: Buffer) =>
   sharp(buf).flatten({ background: "#fff" }).resize(CELL - 4, CELL - 4, { fit: "contain", background: "#fff" }).extend({ top: 2, bottom: 2, left: 2, right: 2, background: "#999" }).png().toBuffer();
 const frameDirs = (await readdir(".logs/frames").catch(() => [])).sort();
-const comps: sharp.OverlayOptions[] = [];
+const comps: OverlayOptions[] = [];
 const report: unknown[] = [];
 for (const [r, job] of jobs.entries()) {
   report.push({ word: job.word, error: job.error, plan: job.plan, planMs: job.timeline.planMs, drawMs: job.timeline.final ? job.timeline.final.endMs - job.timeline.final.startMs : null, uploadMs: job.timeline.buildMs, readyMs: job.timeline.readyMs, ink: job.timeline.steps.map((s) => s?.inkShare) });
