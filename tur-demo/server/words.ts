@@ -20,27 +20,6 @@ export function isCorrect(secret: string, guess: string): boolean {
   return a.length > 0 && (a === b || a.replace(/ /g, "") === b.replace(/ /g, ""));
 }
 
-/**
- * Harf kalıbı: harfler "_", kelime araları üç boşluk.
- * revealed: açılacak harflerin (boşluksuz) indeksleri.
- */
-export function letterPattern(word: string, revealed: ReadonlySet<number> = new Set()): string {
-  let i = 0;
-  return word
-    .trim()
-    .split(/\s+/)
-    .map((part) =>
-      [...part]
-        .map((ch) => {
-          const out = revealed.has(i) ? ch.toLocaleUpperCase("tr") : "_";
-          i++;
-          return out;
-        })
-        .join(" "),
-    )
-    .join("   ");
-}
-
 /** Kilitlenebilir kelime mi? Döndürülen değer temizlenmiş kelime ya da hata mesajı. */
 export function validateWord(raw: string): { ok: true; word: string } | { ok: false; error: string } {
   const word = raw.replace(/\s+/g, " ").trim();
@@ -67,9 +46,9 @@ export function levenshtein(a: string, b: string): number {
 
 /** 0-100 puanı sıcaklık kademesine çevirir. */
 export function scoreToTemperature(score: number): Temperature {
-  if (score >= 85) return "burning";
-  if (score >= 65) return "hot";
-  if (score >= 40) return "warm";
+  if (score >= 92) return "burning";
+  if (score >= 72) return "hot";
+  if (score >= 45) return "warm";
   if (score >= 20) return "cold";
   return "freezing";
 }

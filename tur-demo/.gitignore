@@ -3,3 +3,6 @@ experiments/*.log
 experiments/sheet*.html
 node_modules/
 .env*
+dist/
+e2e-shots/
+e2e-real/

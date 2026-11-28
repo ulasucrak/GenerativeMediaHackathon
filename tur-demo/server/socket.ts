@@ -20,6 +20,7 @@ export function attachGame(io: IO, ai: AiService): RoomRegistry {
     state: (s) => io.to(roomChannel(code)).emit("room:state", s),
     chat: (m, onlyTo) => (onlyTo ? io.to(playerChannel(onlyTo)) : io.to(roomChannel(code))).emit("chat:message", m),
     mine: (playerId, word) => io.to(playerChannel(playerId)).emit("word:mine", { word }),
+    joker: (playerId, result) => io.to(playerChannel(playerId)).emit("joker:result", result),
   }));
 
   io.on("connection", (socket: S) => {
@@ -83,6 +84,7 @@ export function attachGame(io: IO, ai: AiService): RoomRegistry {
     socket.on("match:rematch", handle((room, pid) => room.startMatch(pid)));
     socket.on("word:lock", handle((room, pid, p) => room.lockWord(pid, String(p?.word ?? ""))));
     socket.on("word:unlock", handle((room, pid) => room.unlockWord(pid)));
+    socket.on("joker:use", handle((room, pid, p) => room.useJoker(pid, p?.kind, p?.ownerId)));
     socket.on("guess:send", handle((room, pid, p) => room.guess(pid, String(p?.text ?? ""))));
 
     socket.on("disconnect", () => {

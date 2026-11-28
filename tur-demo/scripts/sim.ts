@@ -52,15 +52,13 @@ for (let tur = 1; ; tur++) {
     await until(() => a.state?.phase === "guessing" || a.state?.phase === "turEnd", `tur ${tur} tahmin`);
     const s = a.state!;
     if (s.phase === "turEnd") break;
-    const t0 = Date.now() - (s.serverNow - s.phaseStartedAt);
-    console.log(`  tur ${tur} round ${s.roundNo}: ${s.panels.map((p) => p.pattern).join(" | ")}`);
+    console.log(`  tur ${tur} round ${s.roundNo}: ${s.panels.length} görsel açıldı`);
     await call((ack) => b.socket.emit("guess:send", { text: "tiyatro" }, ack));
     if (s.roundNo >= solveRound) {
       await new Promise((r) => setTimeout(r, 400));
       await call((ack) => a.socket.emit("guess:send", { text: wb.toUpperCase() }, ack));
     }
     await until(() => a.state!.roundNo !== s.roundNo || a.state!.phase === "turEnd", `round ${s.roundNo} sonu`);
-    void t0;
   }
   const end = a.state!;
   const winner = end.players.find((p) => p.id === end.lastTur?.winnerId);

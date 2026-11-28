@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { App } from "./App.tsx";
+import "./styles.css";
 
-// F2'de gerçek arayüz gelecek
-createRoot(document.getElementById("root")!).render(<p>Tur Demo: arayüz yapım aşamasında</p>);
+createRoot(document.getElementById("root")!).render(<App />);

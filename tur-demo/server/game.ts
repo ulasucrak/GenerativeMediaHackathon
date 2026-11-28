@@ -9,8 +9,11 @@
 import { randomUUID } from "node:crypto";
 import {
   DEFAULT_SETTINGS,
+  JOKERS,
   SETTING_LIMITS,
   type ChatMessage,
+  type JokerKind,
+  type JokerResult,
   type PanelPublic,
   type Phase,
   type PlayerPublic,
@@ -19,7 +22,7 @@ import {
   type TurResult,
 } from "../shared/protocol.ts";
 import type { AiService, DrawingJob } from "./ai/types.ts";
-import { isCorrect, letterPattern, randomFallbackWord, scoreToTemperature, validateWord } from "./words.ts";
+import { isCorrect, randomFallbackWord, scoreToTemperature, validateWord } from "./words.ts";
 
 const SCALE = Number(process.env.TIMING_SCALE ?? 1);
 export const TIMING = {
@@ -41,6 +44,7 @@ export interface Broadcaster {
   state(state: RoomState): void;
   chat(msg: ChatMessage, onlyTo?: string): void;
   mine(playerId: string, word: string | null): void;
+  joker(playerId: string, result: JokerResult): void;
 }
 
 interface Player {
@@ -51,13 +55,18 @@ interface Player {
   sockets: Set<string>;
   joinedAt: number;
   lastGuessAt: number;
+  jokersLeft: Set<JokerKind>;
 }
 
-interface Panel {
-  ownerId: string;
+interface Lock {
   word: string;
   job: DrawingJob;
-  revealed: Set<number>;
+  /** Sesli ipucu metni, kilitte önceden üretilir */
+  hint: Promise<string>;
+}
+
+interface Panel extends Lock {
+  ownerId: string;
   imageUrl: string | null;
 }
 
@@ -80,7 +89,7 @@ export class Room {
   private players = new Map<string, Player>();
   /** Turun başında kilitlenen oyuncu listesi (sonradan katılan oynamaz) */
   private turPlayers: string[] = [];
-  private locks = new Map<string, { word: string; job: DrawingJob }>();
+  private locks = new Map<string, Lock>();
   private panels: Panel[] = [];
   private phaseStartedAt = Date.now();
   private phaseEndsAt: number | null = null;
@@ -122,6 +131,7 @@ export class Room {
       sockets: new Set(),
       joinedAt: Date.now(),
       lastGuessAt: 0,
+      jokersLeft: new Set(JOKERS),
     };
     this.players.set(player.id, player);
     if (!this.hostId) this.hostId = player.id;
@@ -182,7 +192,10 @@ export class Room {
     this.requireHost(playerId);
     if (this.phase !== "lobby" && this.phase !== "matchEnd") throw new GameError("Maç zaten sürüyor");
     if (this.connectedPlayers().length < 2) throw new GameError("En az 2 oyuncu gerekli");
-    for (const p of this.players.values()) p.wins = 0;
+    for (const p of this.players.values()) {
+      p.wins = 0;
+      p.jokersLeft = new Set(JOKERS);
+    }
     this.turNo = 0;
     this.lastTur = null;
     this.matchWinnerId = null;
@@ -247,7 +260,9 @@ export class Room {
   /** Kelime kilitlenir kilitlenmez çizim zinciri başlar (round'ları beklemez). */
   private lockInternal(playerId: string, word: string): void {
     const job = this.ai.startDrawing(word, this.settings.roundsPerTur);
-    this.locks.set(playerId, { word, job });
+    const hint = this.ai.makeHint(word);
+    hint.catch(() => {});
+    this.locks.set(playerId, { word, job, hint });
     this.out.mine(playerId, word);
   }
 
@@ -255,18 +270,13 @@ export class Room {
     this.panels = this.turPlayers
       .filter((id) => this.locks.has(id))
       .map((id) => {
-        const { word, job } = this.locks.get(id)!;
-        return { ownerId: id, word, job, revealed: new Set<number>(), imageUrl: null };
+        return { ownerId: id, ...this.locks.get(id)!, imageUrl: null };
       });
     this.nextRound();
   }
 
   private nextRound(): void {
     this.roundNo++;
-    // Son round'da her kelimenin ilk harfi açılır
-    if (this.roundNo === this.settings.roundsPerTur && this.settings.roundsPerTur >= 3) {
-      for (const p of this.panels) p.revealed.add(0);
-    }
     this.setPhase("roundIntro", TIMING.roundIntro, () => this.enterDrawing());
   }
 
@@ -328,6 +338,50 @@ export class Room {
       msg.privateTo = playerId;
       this.out.chat(msg, playerId);
     });
+  }
+
+  /* ------------------------------- jokerler ------------------------------- */
+
+  useJoker(playerId: string, kind: JokerKind, ownerId?: string): void {
+    if (!["roundIntro", "drawing", "guessing"].includes(this.phase)) throw new GameError("Jokerler round sırasında kullanılır");
+    if (!this.turPlayers.includes(playerId)) throw new GameError("Bu turda oyuncu değilsin");
+    const player = this.players.get(playerId)!;
+    if (!player.jokersLeft.has(kind)) throw new GameError("Bu jokeri bu maçta zaten kullandın");
+    const targets = this.panels.filter((p) => p.ownerId !== playerId);
+    const panel = targets.find((p) => p.ownerId === ownerId) ?? targets[0];
+    if (!panel) throw new GameError("Tahmin edilecek kelime yok");
+    if ((kind === "animate" || kind === "zoom") && !panel.imageUrl) throw new GameError("Önce bir görsel açılmalı");
+
+    const tur = this.turNo;
+    const send = (r: Omit<JokerResult, "kind" | "ownerId" | "turNo">) => {
+      if (tur === this.turNo) this.out.joker(playerId, { kind, ownerId: panel.ownerId, turNo: tur, ...r });
+    };
+    const fail = (err: unknown) => {
+      console.warn(`[room ${this.code}] ${kind} jokeri başarısız:`, (err as Error)?.message ?? err);
+      send({ error: "Joker şu an çalışmadı, tekrar deneyebilirsin" });
+      player.jokersLeft.add(kind); // hak geri verilir
+      this.broadcast();
+    };
+
+    if (kind === "zoom") {
+      player.jokersLeft.delete(kind);
+      send({ pending: true });
+      this.ai.zoom(panel.imageUrl!, panel.word).then((imageUrl) => send({ imageUrl }), fail);
+    } else if (kind === "audio") {
+      player.jokersLeft.delete(kind);
+      panel.hint
+        .then(async (hintText) => send({ hintText, audioUrl: await this.ai.speak(hintText) }))
+        .catch(fail);
+    } else {
+      player.jokersLeft.delete(kind);
+      send({ pending: true });
+      this.ai
+        .animate(panel.imageUrl!)
+        .then((videoUrl) => send({ videoUrl, error: videoUrl ? undefined : "Canlandırma mock modda çalışmaz" }))
+        .catch(fail);
+    }
+    this.systemMessage(`${player.name} ${JOKER_LABEL[kind]} jokerini kullandı`);
+    this.broadcast();
   }
 
   private endTur(winnerId: string | null, solvedOwnerId: string | null): void {
@@ -423,7 +477,6 @@ export class Room {
     const idx = this.roundNo - 1;
     const panels: PanelPublic[] = this.panels.map((p) => ({
       ownerId: p.ownerId,
-      pattern: letterPattern(p.word, p.revealed),
       imageUrl: showImages ? p.imageUrl : null,
       stageReady: idx >= 0 && p.job.isReady(idx),
       revealedWord: this.phase === "turEnd" || this.phase === "matchEnd" ? p.word : null,
@@ -437,6 +490,7 @@ export class Room {
         isHost: p.id === this.hostId,
         connected: p.sockets.size > 0,
         wins: p.wins,
+        jokersLeft: JOKERS.filter((j) => p.jokersLeft.has(j)),
       }));
     return {
       code: this.code,
@@ -455,6 +509,8 @@ export class Room {
     };
   }
 }
+
+const JOKER_LABEL: Record<JokerKind, string> = { zoom: "Büyüteç", audio: "Sesli ipucu", animate: "Canlandır" };
 
 function cleanName(name: string): string {
   return (name ?? "").replace(/\s+/g, " ").trim().slice(0, 16);

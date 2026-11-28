@@ -65,9 +65,7 @@ function serveStatic(req: IncomingMessage, res: ServerResponse) {
 
 const ai = await createAi();
 
-const vite = PROD
-  ? null
-  : await (await import("vite")).createServer({ root: ROOT, server: { middlewareMode: true }, appType: "spa" });
+let vite: import("vite").ViteDevServer | null = null;
 
 const http = createServer((req, res) => {
   if (req.url === "/api/info") {
@@ -78,6 +76,15 @@ const http = createServer((req, res) => {
   if (vite) vite.middlewares(req, res);
   else serveStatic(req, res);
 });
+
+// HMR aynı port üzerinden: telefonlar ayrı bir porta bağlanmak zorunda kalmaz
+if (!PROD) {
+  vite = await (await import("vite")).createServer({
+    root: ROOT,
+    server: { middlewareMode: true, hmr: { server: http } },
+    appType: "spa",
+  });
+}
 
 const io = new Server(http, { cors: PROD ? undefined : { origin: "*" } });
 attachGame(io, ai);

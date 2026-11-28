@@ -17,6 +17,27 @@ export type Phase =
 
 export type Temperature = "freezing" | "cold" | "warm" | "hot" | "burning";
 
+/** Maç boyunca her oyuncunun her jokeri 1 kez */
+export type JokerKind = "zoom" | "audio" | "animate";
+export const JOKERS: JokerKind[] = ["zoom", "audio", "animate"];
+
+/** Joker sonucu yalnızca kullanan oyuncuya gider */
+export interface JokerResult {
+  kind: JokerKind;
+  /** Hangi oyuncunun kelimesi/paneli için */
+  ownerId: string;
+  turNo: number;
+  /** zoom: yalnızca bu oyuncu için çizilen büyüteçli detay görseli */
+  imageUrl?: string;
+  /** audio: ipucu metni ve sesi */
+  hintText?: string;
+  audioUrl?: string | null;
+  /** animate: hazırlanıyor (pending) ya da hazır video */
+  pending?: boolean;
+  videoUrl?: string | null;
+  error?: string;
+}
+
 export interface RoomSettings {
   /** Tahmin süresi (sn), her round için */
   guessSeconds: number;
@@ -55,13 +76,13 @@ export interface PlayerPublic {
   connected: boolean;
   /** Kazanılan tur sayısı */
   wins: number;
+  /** Bu maçta kalan jokerler */
+  jokersLeft: JokerKind[];
 }
 
 /** Bir oyuncunun kelimesine ait panel (2 kişide ekran ikiye bölünür). */
 export interface PanelPublic {
   ownerId: string;
-  /** Harf kalıbı, örn. "_ _ _ _ _   _ _ _" (açılan harfler yerinde görünür) */
-  pattern: string;
   /** Şu an görünür olan görsel (guessing ve sonrasında), yoksa null */
   imageUrl: string | null;
   /** Bu round'un görseli sunucuda hazır mı (kalem animasyonunu bitirmek için ipucu) */
@@ -126,6 +147,7 @@ export interface ClientToServer {
   "word:lock": (p: { word: string }, ack?: Ack) => void;
   "word:unlock": (ack?: Ack) => void;
   "guess:send": (p: { text: string }, ack?: Ack) => void;
+  "joker:use": (p: { kind: JokerKind; ownerId?: string }, ack?: Ack) => void;
 }
 
 export interface ServerToClient {
@@ -134,4 +156,16 @@ export interface ServerToClient {
   "chat:history": (m: ChatMessage[]) => void;
   /** Yalnızca o oyuncuya: kendi kilitli kelimesi (yeniden bağlanınca da gelir) */
   "word:mine": (p: { word: string | null }) => void;
+  "joker:result": (r: JokerResult) => void;
+}
+
+/** Detay Merdiveni basamaklarının adları */
+export const LEVEL_NAMES = ["Çizgi", "Gölge", "Ortam", "Renk", "İşaret"] as const;
+
+/** Round sayısı 5'ten azsa hangi basamakların kullanılacağı */
+export const LEVELS: Record<number, number[]> = { 1: [3], 2: [0, 3], 3: [0, 2, 3], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4] };
+
+export function levelName(roundNo: number, roundsPerTur: number): string {
+  const lv = (LEVELS[roundsPerTur] ?? LEVELS[5])[roundNo - 1];
+  return lv === undefined ? "" : LEVEL_NAMES[lv];
 }
