@@ -17,7 +17,7 @@ export const savePlayerId = (code: string, id: string) => sessionStorage.setItem
 export const loadPlayerId = (code: string) => sessionStorage.getItem(key(code)) ?? undefined;
 export const clearPlayerId = (code: string) => sessionStorage.removeItem(key(code));
 export const saveName = (name: string) => localStorage.setItem("name", name);
-/** The avatar picked on this device ("color.eyes.mouth"); "" until one is picked. */
+/** The character picked on this device (one of AVATAR_IDS); "" until one is picked. */
 export const saveAvatar = (code: string) => localStorage.setItem("avatar", code);
 export const loadAvatar = () => (typeof window === "undefined" ? "" : localStorage.getItem("avatar") ?? "");
 export const loadName = () => (typeof window === "undefined" ? "" : localStorage.getItem("name") ?? "");

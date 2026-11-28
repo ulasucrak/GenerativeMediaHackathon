@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import type { PlayerPublic, RoomState, RoundPhase, WordProblem } from "@/shared/types";
 import { clearPlayerId, getSocket, loadAvatar, loadName, loadPlayerId, saveAvatar, saveName, savePlayerId } from "@/lib/socket";
-import { randomAvatar } from "@/components/Avatar";
+import { isAvatarId, randomAvatar } from "@/components/Avatar";
 import { AvatarPicker } from "@/components/AvatarPicker";
 import { QrCode } from "@/components/QrCode";
 import { Lane } from "@/components/Lane";
@@ -93,7 +93,8 @@ export default function RoomPage() {
     if (loadPlayerId(code)) join(loadName());
     else {
       setName(loadName());
-      const saved = loadAvatar() || randomAvatar();
+      const stored = loadAvatar();
+      const saved = isAvatarId(stored) ? stored : randomAvatar();
       saveAvatar(saved);
       setAvatar(saved);
       setNeedsName(true);
@@ -172,7 +173,7 @@ export default function RoomPage() {
     };
     return (
       <main className="page">
-        <div className="logo">Çizgi Düellosu</div>
+        <div className="logo">Çizbil</div>
         <div className="chunk card peach" style={{ width: "min(440px, 100%)" }}>
           <h2>Oda {code}</h2>
           <p>Katılmak için ismini yaz, avatarını seç.</p>
@@ -208,7 +209,7 @@ export default function RoomPage() {
   if (!state)
     return (
       <main className="page">
-        <div className="logo">Çizgi Düellosu</div>
+        <div className="logo">Çizbil</div>
         <p className="disp">{error ?? "Bağlanıyor…"}</p>
       </main>
     );
@@ -352,7 +353,7 @@ export default function RoomPage() {
         <div className="screen">
           <header className="topbar">
             <div className="row">
-              <span className="logo-sm">Çizgi Düellosu</span>
+              <span className="logo-sm">Çizbil</span>
               <span className="pill tur">Tur {match.turNo}</span>
             </div>
             <div className="row" />
@@ -397,7 +398,7 @@ export default function RoomPage() {
   const topbar = (
     <header className="topbar">
       <div className="row">
-        <span className="logo-sm">Çizgi Düellosu</span>
+        <span className="logo-sm">Çizbil</span>
         <span className="pill tur">Tur {match ? match.turNo : Math.max(1, state.round)}</span>
         {inRound && myTarget ? (
           <span className="pill level">Adım {Math.max(1, myTarget.revealedCount)}</span>

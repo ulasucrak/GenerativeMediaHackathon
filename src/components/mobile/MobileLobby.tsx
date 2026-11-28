@@ -22,7 +22,7 @@ export function MobileLobby(p: MobileRoomProps & { keyboard: boolean }) {
 
   const share = async () => {
     try {
-      if (navigator.share) await navigator.share({ title: "Çizgi Düellosu", text: `Oda ${state.code}`, url: p.joinUrl });
+      if (navigator.share) await navigator.share({ title: "Çizbil", text: `Oda ${state.code}`, url: p.joinUrl });
       else {
         await navigator.clipboard.writeText(p.joinUrl);
         setCopied(true);
@@ -50,7 +50,7 @@ export function MobileLobby(p: MobileRoomProps & { keyboard: boolean }) {
         <button className="btn white sm m-leave" onClick={p.onLeave} aria-label="Odadan çık">
           Çık
         </button>
-        <span className="logo-sm m-logo">Çizgi Düellosu</span>
+        <span className="logo-sm m-logo">Çizbil</span>
         <span className="pill m-pill">Oda {state.code}</span>
         <MuteButton muted={p.muted} toggle={p.toggleMute} />
       </header>

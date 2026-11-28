@@ -1,49 +1,25 @@
 "use client";
-import { AVATAR_COLORS, AVATAR_EYES, AVATAR_MOUTHS, Avatar, avatarCode, parseAvatar, randomAvatar } from "./Avatar";
+import { AVATAR_IDS } from "@/shared/types";
+import { AVATAR_LABELS, Avatar } from "./Avatar";
 
-/** Pick your character next to your name: a color and one of nine faces, or a random one. */
-export function AvatarPicker({ value, onChange }: { value: string; onChange: (code: string) => void }) {
-  const [color, eyes, mouth] = parseAvatar(value) ?? [0, 0, 0];
-  const faces = Array.from({ length: AVATAR_EYES * AVATAR_MOUTHS }, (_, i) => [Math.floor(i / AVATAR_MOUTHS), i % AVATAR_MOUTHS] as const);
+/** Pick your character next to your name: twelve different avatars, one tap. */
+export function AvatarPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   return (
-    <div className="avatar-picker">
-      <div className="avatar-preview">
-        <Avatar seed="me" avatar={value} size={76} me />
-        <button type="button" className="btn white sm" onClick={() => onChange(randomAvatar())}>
-          Rastgele
+    <div className="avatar-picker" role="radiogroup" aria-label="Avatarını seç">
+      {AVATAR_IDS.map((id) => (
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={id === value}
+          aria-label={AVATAR_LABELS[id]}
+          title={AVATAR_LABELS[id]}
+          className={id === value ? "avatar-choice on" : "avatar-choice"}
+          onClick={() => onChange(id)}
+        >
+          <Avatar seed={id} avatar={id} size={44} me={id === value} />
         </button>
-      </div>
-      <div className="avatar-options">
-        <div className="avatar-row" role="radiogroup" aria-label="Avatar rengi">
-          {AVATAR_COLORS.map((c, i) => (
-            <button
-              key={c}
-              type="button"
-              role="radio"
-              aria-checked={i === color}
-              aria-label={`Renk ${i + 1}`}
-              className={i === color ? "swatch on" : "swatch"}
-              style={{ background: c }}
-              onClick={() => onChange(avatarCode(i, eyes, mouth))}
-            />
-          ))}
-        </div>
-        <div className="avatar-row" role="radiogroup" aria-label="Avatar yüzü">
-          {faces.map(([e, m]) => (
-            <button
-              key={`${e}${m}`}
-              type="button"
-              role="radio"
-              aria-checked={e === eyes && m === mouth}
-              aria-label={`Yüz ${e * AVATAR_MOUTHS + m + 1}`}
-              className={e === eyes && m === mouth ? "face on" : "face"}
-              onClick={() => onChange(avatarCode(color, e, m))}
-            >
-              <Avatar seed="face" avatar={avatarCode(color, e, m)} size={34} />
-            </button>
-          ))}
-        </div>
-      </div>
+      ))}
     </div>
   );
 }

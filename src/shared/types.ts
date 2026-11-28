@@ -76,10 +76,14 @@ export function sanitizeSettings(input: Partial<GameSettings>, base: GameSetting
 /** Default guesses per drawing step (see GameSettings.guessesPerStep). */
 export const GUESSES_PER_STEP = DEFAULT_SETTINGS.guessesPerStep;
 
+/** The characters a player can pick as their avatar. */
+export const AVATAR_IDS = ["cat", "bear", "bunny", "frog", "penguin", "fox", "robot", "ghost", "alien", "chick", "panda", "octopus"] as const;
+export type AvatarId = (typeof AVATAR_IDS)[number];
+
 export interface PlayerPublic {
   id: string;
   name: string;
-  /** Avatar the player picked ("color.eyes.mouth"), or null for one derived from the id. */
+  /** Character the player picked (one of AVATAR_IDS), or null for one derived from the id. */
   avatar: string | null;
   connected: boolean;
   score: number;

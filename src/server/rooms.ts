@@ -3,7 +3,7 @@
  * TODO: move to Redis if we ever need more than one instance.
  */
 import { customAlphabet, nanoid } from "nanoid";
-import { DEFAULT_SETTINGS, sanitizeSettings, type GameMode, type GameSettings, type MatchPublic, type RoomState, type WordProblem } from "../shared/types";
+import { AVATAR_IDS, DEFAULT_SETTINGS, sanitizeSettings, type GameMode, type GameSettings, type MatchPublic, type RoomState, type WordProblem } from "../shared/types";
 import { REVEAL_INTERVAL_MS, RoundEngine, STAGES_PER_WORD, type BoardSpec } from "./round-engine";
 import { DrawingJob } from "./drawing-job";
 import * as falApi from "./fal";
@@ -190,8 +190,8 @@ export class Room {
   }
 
   addPlayer(name: string, socketId: string, existingId?: string, avatar?: string): Player | null {
-    // Only a well-formed avatar code is kept ("color.eyes.mouth").
-    const picked = typeof avatar === "string" && /^[0-5]\.[0-2]\.[0-2]$/.test(avatar) ? avatar : null;
+    // Only a known character id is kept.
+    const picked = typeof avatar === "string" && (AVATAR_IDS as readonly string[]).includes(avatar) ? avatar : null;
     const existing = existingId ? this.players.get(existingId) : undefined;
     if (existing) {
       existing.socketId = socketId;

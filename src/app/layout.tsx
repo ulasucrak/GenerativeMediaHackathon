@@ -4,7 +4,7 @@ import "./match.css";
 import "./mobile.css";
 
 export const metadata: Metadata = {
-  title: "Çizgi Düellosu",
+  title: "Çizbil",
   description: "AI çiziyor, sen tahmin et. fal ile adım adım çizilen kelimeleri rakibinden önce bil.",
 };
 

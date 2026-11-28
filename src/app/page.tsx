@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { GameMode } from "@/shared/types";
 import { getSocket, loadAvatar, loadName, saveAvatar, saveName, savePlayerId } from "@/lib/socket";
-import { Avatar, randomAvatar } from "@/components/Avatar";
+import { Avatar, isAvatarId, randomAvatar } from "@/components/Avatar";
 import { AvatarPicker } from "@/components/AvatarPicker";
 
 export default function Home() {
@@ -16,7 +16,8 @@ export default function Home() {
   useEffect(() => setName(loadName()), []);
   // First visit: start with a random character; the choice is remembered on this device.
   useEffect(() => {
-    const saved = loadAvatar() || randomAvatar();
+    const stored = loadAvatar();
+    const saved = isAvatarId(stored) ? stored : randomAvatar();
     saveAvatar(saved);
     setAvatar(saved);
   }, []);
@@ -44,9 +45,9 @@ export default function Home() {
   return (
     <main className="page">
       <div className="row">
-        <Avatar seed="peach" color="#ffb5a0" size={56} me />
-        <div className="logo">Çizgi Düellosu</div>
-        <Avatar seed="mint" color="#9ee6c5" size={56} />
+        <Avatar seed="logo-left" avatar="cat" size={56} me />
+        <div className="logo">Çizbil</div>
+        <Avatar seed="logo-right" avatar="frog" size={56} />
       </div>
       <p className="disp" style={{ fontSize: 20, marginTop: -12 }}>AI çiziyor, sen tahmin et.</p>
 
