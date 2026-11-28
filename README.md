@@ -12,7 +12,7 @@ fal Generative Media Hackathon · Dev track · Istanbul, 28–29 November 2026
 
 [Türkçe README](README.tr.md)
 
-<img src="docs/duel-round.png" alt="A duel in progress: each player guesses the drawing of the other player's word" width="860">
+<img src="docs/hero.png" alt="Çizbil: the AI draws a secret word in five steps, players guess as early as they can" width="900">
 
 </div>
 
@@ -48,6 +48,8 @@ Generative media is not decoration here. Without the models there is no game: an
 - **Small touches.** Twelve avatar characters, synthesized sound effects, a step history you can flip back through, reconnecting to your seat after a refresh.
 
 <div align="center">
+<img src="docs/duel-round.png" alt="A duel in progress: each player guesses the drawing of the other player's word" width="860">
+<br>
 <img src="docs/home.png" alt="Home page" width="49%"> <img src="docs/duel-lobby.png" alt="Duel lobby with QR code, word pick and settings" width="49%">
 <br>
 <img src="docs/phone-lobby.png" alt="Phone lobby" width="24%"> <img src="docs/phone-round.png" alt="Phone round screen" width="24%">

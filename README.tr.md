@@ -10,7 +10,7 @@ fal Generative Media Hackathon · Dev track · İstanbul, 28–29 Kasım 2026
 
 [English README](README.md)
 
-<img src="docs/duel-round.png" alt="Düello: her oyuncu rakibinin kelimesinin çizimini tahmin ediyor" width="860">
+<img src="docs/hero.png" alt="Çizbil: AI gizli kelimeyi beş adımda çizer, oyuncular olabildiğince erken tahmin eder" width="900">
 
 </div>
 
@@ -46,6 +46,8 @@ fal Generative Media Hackathon · Dev track · İstanbul, 28–29 Kasım 2026
 - **Küçük dokunuşlar.** On iki avatar karakteri, sentezlenmiş ses efektleri, geri sarılabilen adım geçmişi, sayfa yenilenince aynı koltuğa geri dönme.
 
 <div align="center">
+<img src="docs/duel-round.png" alt="Düello: her oyuncu rakibinin kelimesinin çizimini tahmin ediyor" width="860">
+<br>
 <img src="docs/home.png" alt="Ana sayfa" width="49%"> <img src="docs/duel-lobby.png" alt="Düello lobisi: QR kod, kelime seçimi ve ayarlar" width="49%">
 <br>
 <img src="docs/phone-lobby.png" alt="Telefonda lobi" width="24%"> <img src="docs/phone-round.png" alt="Telefonda tur ekranı" width="24%">
