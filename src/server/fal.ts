@@ -6,7 +6,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { fal } from "@fal-ai/client";
-import { checkFrame, composeKeepingStrokes, fetchImage, type GuardReport } from "./stroke-guard";
+import { checkFrame, composeKeepingStrokes, fetchImage, MIN_ADDED as MIN_ADDED_SHARE, type GuardReport } from "./stroke-guard";
 
 const FAL_KEY = process.env.FAL_KEY?.trim();
 /** FAL_MOCK=1 forces mock mode even when a key is set (free UI testing). */
@@ -23,6 +23,8 @@ const models = {
   // intact (flux-kontext redrew them). Backup: google/nano-banana-2.1/edit
   edit: process.env.FAL_EDIT_MODEL || "openai/gpt-image-2.6/sunburst/edit",
   editQuality: process.env.FAL_EDIT_QUALITY || "low",
+  // Benchmarked: "low" reasoning cut gpt-image steps from ~13s to ~10s with the same stroke keeping.
+  editReasoning: process.env.FAL_EDIT_REASONING || "low",
   // Used when the main model keeps changing earlier strokes (see stroke-guard.ts).
   editFallback: process.env.FAL_EDIT_FALLBACK_MODEL || "google/nano-banana-2.1/edit",
   // Video is slow on every model we tried (~1.5–3 min), see the Canlandır joker UI.
@@ -105,7 +107,9 @@ export async function planDrawing(word: string, maxParts = 5): Promise<DrawingPl
 1. Choose ONE simple, iconic black line drawing that makes this word guessable, like an emoji or a road-sign icon.
    For places, abstract or hard words use the most recognisable symbol (e.g. university -> a classical building with columns, a triangular roof and a graduation cap above it; scarf -> a long striped scarf with fringed ends, loosely wrapped like an S).
    The FINISHED icon is centred and fills about 70% of a square canvas. Plan the layout of the finished icon first.
-2. Split drawing that icon into exactly ${maxParts} steps, ordered from LEAST revealing to MOST revealing; the last step makes it obvious.
+2. Split drawing that icon into exactly ${maxParts} steps, ordered from LEAST revealing to MOST revealing.
+   The early steps must stay AMBIGUOUS: after step 1 and step 2 a viewer should not be able to name the object (step 1 is one plain generic shape such as an oval, a rectangle or a line that could be many things).
+   Save the most characteristic features (the ones that give it away) for the LAST two steps.
    Step 1 is the main outline shape, drawn at the exact position and size it has in the FINISHED icon, leaving empty room for parts that stick out later
    (e.g. guitar: the body in the lower half, so the neck and headstock fit above it; airplane: the body across the middle, leaving room for the wings). Say that position in step 1.
    Every later step ADDS one element and names the existing element it attaches to plus the side, so it can't be misplaced
@@ -147,7 +151,7 @@ function getBlankCanvas(): Promise<string> {
 async function edit(imageUrl: string, prompt: string, model = models.edit): Promise<string> {
   const input: Record<string, unknown> =
     model === models.edit
-      ? { image_urls: [imageUrl], prompt, quality: models.editQuality, num_images: 1, output_format: "png" }
+      ? { image_urls: [imageUrl], prompt, quality: models.editQuality, reasoning_effort: models.editReasoning, num_images: 1, output_format: "png" }
       : { image_urls: [imageUrl], prompt, num_images: 1, output_format: "png", resolution: "1K" };
   const data = await run<{ images: { url: string }[] }>(model, input);
   return data.images[0].url;
@@ -254,7 +258,8 @@ export async function addPart(
     : "";
   const prompt = `Add only this to the drawing: ${part}.${context} Do not redraw, move, resize or restyle anything that is already on the paper; keep every existing line exactly as it is. ${STYLE}`;
   const strict = `${prompt} IMPORTANT: the existing drawing must stay pixel-identical. Only draw new lines in empty white space.`;
-  const verify = process.env.PLACEMENT_CHECK !== "0";
+  // Off by default: it added 2–4 s per step. Turn on with PLACEMENT_CHECK=1.
+  const verify = process.env.PLACEMENT_CHECK === "1";
   return addPartGuarded(
     previousImageUrl,
     part,
@@ -284,7 +289,7 @@ export async function addPartGuarded(
   const prev = prevBuffer ?? (await fetchImage(previousImageUrl));
   const plan = [models.edit, models.edit, models.editFallback];
   const attempts: AddPartResult["attempts"] = [];
-  let best: { buf: Buffer; report: GuardReport; placement?: PlacementCheck } | null = null;
+  let best: { buf: Buffer; url: string; report: GuardReport; placement?: PlacementCheck } | null = null;
   let feedback: string | undefined;
 
   for (const [attempt, model] of plan.entries()) {
@@ -315,8 +320,14 @@ export async function addPartGuarded(
     );
     // Prefer frames that pass the stroke guard; among them, ones with correct placement.
     const rank = (r: GuardReport, p?: PlacementCheck) => score(r) + (r.ok ? 1 : 0) + (p?.ok ?? true ? 0.5 : 0);
-    if (!best || rank(report, placement) > rank(best.report, best.placement)) best = { buf, report, placement };
+    if (!best || rank(report, placement) > rank(best.report, best.placement)) best = { buf, url: candUrl, report, placement };
     if (accepted) break;
+    if (report.preserved >= 0.99 && report.added < MIN_ADDED_SHARE) {
+      // The model returned the drawing unchanged (tiny parts like "two dots"). Retrying
+      // rarely helps and costs 10–20 s each; keep the frame and carry the part forward.
+      console.warn(`[stroke-guard] step ${step}: nothing added, not retrying`);
+      return { url: previousImageUrl, buffer: prev, report, attempts, skipped: true };
+    }
   }
   if (!best) throw new Error("Çizim adımı üretilemedi");
 
@@ -325,6 +336,11 @@ export async function addPartGuarded(
     // moved shapes (the incoherent "üniversite" frames), so keep the previous frame.
     console.warn(`[stroke-guard] step ${step}: all attempts redrew the drawing, keeping previous frame`);
     return { url: previousImageUrl, buffer: prev, report: best.report, attempts, skipped: true };
+  }
+  if (best.report.ok && best.report.preserved >= 0.995) {
+    // Model kept (practically) every old line: use its frame as is and skip the
+    // composite + upload round trip (~1–2 s).
+    return { url: best.url, buffer: best.buf, report: best.report, attempts };
   }
   const composed = await composeKeepingStrokes(prev, best.buf);
   return { url: await storeImage(composed), buffer: composed, report: best.report, attempts };

@@ -14,6 +14,8 @@ import * as falApi from "./fal";
 import { fetchImage } from "./stroke-guard";
 import { buildStages, keptShare } from "./stage-builder";
 
+/** "additive" (default): draw part by part. "final": finished picture first, then erase. */
+const PIPELINE = process.env.DRAWING_PIPELINE ?? "additive";
 const SAVE_FRAMES = process.env.SAVE_FRAMES !== "0" && !falApi.MOCK_MODE;
 /** Rough guess before we've measured anything, ms. */
 const DEFAULT_STEP_MS = 15000;
@@ -96,6 +98,7 @@ export class DrawingJob {
       this.emit();
 
       if (falApi.MOCK_MODE) return await this.runMock();
+      if (PIPELINE !== "final") return await this.runAdditive(t0, dir);
 
       // 2. The finished picture, in one call.
       const finalStart = rel();
@@ -175,6 +178,59 @@ export class DrawingJob {
       this.done = true;
       this.emit();
     }
+  }
+
+  /**
+   * Additive pipeline: stage 1 on a blank canvas, then every next part is drawn
+   * onto the previous stage (stroke-guarded). Stages become available one by one,
+   * ~10 s apart, and the round engine starts once the rest will arrive in time.
+   */
+  private async runAdditive(t0: number, dir: string): Promise<void> {
+    const rel = () => Date.now() - t0;
+    const plan = this.plan!;
+    const n = this.stages.length;
+    this.status = "Çiziliyor…";
+    this.emit();
+    let prevUrl: string | null = null;
+    let prevBuf: Buffer | undefined;
+    let carried: string | null = null;
+    for (const stage of this.stages) {
+      if (this.cancelled) return;
+      const start = rel();
+      this.stepStartedAt = Date.now();
+      let attempts: { url: string; kept: number; ms: number }[] = [];
+      if (!prevUrl) {
+        stage.imageUrl = await falApi.drawFirstStage(stage.partLabel, plan);
+        prevBuf = await fetchImage(stage.imageUrl);
+        attempts = [{ url: stage.imageUrl, kept: 1, ms: rel() - start }];
+      } else {
+        const part: string = carried ? `${carried}; and ${stage.partLabel}` : stage.partLabel;
+        const res = await falApi.addPart(prevUrl, part, stage.index + 1, { plan, total: n, prevBuffer: prevBuf });
+        stage.imageUrl = res.url;
+        prevBuf = res.buffer;
+        carried = res.skipped && stage.index < n - 1 ? part : null;
+        attempts = res.attempts.map((a) => ({ url: "", kept: a.report.preserved, ms: 0 }));
+        if (res.skipped) this.log(`step ${stage.index + 1} kept previous frame, carrying the part forward`);
+      }
+      if (this.cancelled) return;
+      const ms = rel() - start;
+      this.stepDurations.push(ms);
+      this.timeline.steps[stage.index] = { index: stage.index, part: stage.partLabel, startMs: start, endMs: rel(), attempts, url: stage.imageUrl ?? undefined };
+      this.log(`step ${stage.index + 1}/${n} ${(ms / 1000).toFixed(1)}s (${attempts.length} attempt${attempts.length > 1 ? "s" : ""}): ${stage.partLabel}`);
+      if (SAVE_FRAMES && prevBuf) {
+        await mkdir(dir, { recursive: true }).catch(() => {});
+        await writeFile(`${dir}/step-${stage.index + 1}.png`, prevBuf).catch(() => {});
+      }
+      prevUrl = stage.imageUrl;
+      this.status = `Çiziliyor… ${stage.index + 1}/${n}`;
+      this.emit();
+    }
+    this.timeline.readyMs = rel();
+    this.status = "Hazır";
+    this.log(`all ${n} stages in ${(rel() / 1000).toFixed(1)}s`);
+    if (SAVE_FRAMES) await writeFile(`${dir}/timeline.json`, JSON.stringify({ plan, timeline: this.timeline }, null, 2)).catch(() => {});
+    jobTimelines.push(this.timeline);
+    if (jobTimelines.length > 50) jobTimelines.shift();
   }
 
   private async runMock(): Promise<void> {

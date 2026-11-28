@@ -89,17 +89,18 @@ npm test                                   # çevrimdışı testler (koruma + ta
 npm run test:live-guard -- kedi bisiklet   # gerçek fal ile, .logs/guard-test/ altına kareleri yazar
 ```
 
-## Üretim düzeni ("önce bitmiş çizim")
+## Üretim düzeni (adım adım)
 
-1. LLM kelime için tek bir simge ve parça sırasını planlar (~2,5 sn).
-2. Görsel model bitmiş resmi tek seferde çizer (~15-20 sn).
-3. Önceki adımların hepsi paralel üretilir: bitmiş resimden sonraki parçalar silinir (`eraseParts`).
-4. `stage-builder.ts` her adımı bitmiş resmin kendi piksellerinden kurar ve her adımı bir sonrakinin alt kümesi yapar. Çizgiler adımlar arasında asla değişmez; modelin silerken uydurduğu çizgiler atılır.
+1. LLM kelime için tek bir simge ve parça sırasını planlar (~2,5 sn). İlk adımlar bilerek belirsiz tutulur.
+2. Parça parça çizim: 1. adım boş kâğıda, her sonraki adım bir öncekinin üstüne (`openai/gpt-image-2.6/sunburst/edit`, quality low, reasoning low, adım ~10 sn).
+3. Her kare çizgi korumasından geçer; model hiçbir şey eklemezse tekrar denenmez, parça sonraki adıma aktarılır.
+4. Tur, kalan adımların ekrana gelme zamanlarına yetişeceği tahmin edildiğinde başlar; adım geçişleri beklemez.
 
-Tur, her tahtada tüm adımlar hazır olunca açılır (`START_BUFFER`, varsayılan hepsi). Sonrasında adım geçişleri hiç beklemez. Çizim, kelime seçildiği anda başlar.
+`DRAWING_PIPELINE=final` ile eski "önce bitmiş çizim, sonra silme" düzeni açılabilir.
 
 ```bash
-npx tsx scripts/pipeline-report.ts uçak gitar kaplumbağa şemsiye   # canlı üretim raporu verisi (.logs/pipeline-report.json)
+npx tsx scripts/bench-edit-models.ts gitar          # edit modellerini karşılaştır (.logs/bench)
+npx tsx scripts/game-report.ts uçak gitar kedi kaplumbağa   # oyuncusuz gerçek düellolar (.logs/game-report.json)
 ```
 
 ## Tahmin kuralları ve jokerler

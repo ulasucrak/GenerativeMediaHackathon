@@ -18,9 +18,10 @@ import { DrawingJob } from "./drawing-job";
 export const REVEAL_INTERVAL_MS = Number(process.env.REVEAL_INTERVAL_MS ?? 8000);
 export const STAGES_PER_WORD = Number(process.env.STAGES_PER_WORD ?? 5);
 /** Stages each board should have ready before the reveal starts (keeps a buffer ahead). */
-// Default: wait for every stage. With the "final first" pipeline all stages arrive
-// together, and after that step transitions never wait on generation.
-export const START_BUFFER = Number(process.env.START_BUFFER ?? 99);
+// If set, wait for this many ready stages per board. Otherwise the start is
+// predictive: begin as soon as the remaining stages are expected to arrive before
+// their reveal time, so step transitions never wait on generation.
+export const START_BUFFER = process.env.START_BUFFER ? Number(process.env.START_BUFFER) : null;
 /** Never hold the start longer than this once stage 1 is ready, ms. */
 const START_BUFFER_MAX_WAIT_MS = 20000;
 
@@ -127,12 +128,29 @@ export class RoundEngine {
     await this.waitUntil(
       () =>
         this.phase === "finished" ||
-        Date.now() - firstReadyAt > START_BUFFER_MAX_WAIT_MS ||
-        this.boards.every((b) => b.job.readyCount >= Math.min(START_BUFFER, b.job.stages.length || START_BUFFER)),
+        Date.now() - firstReadyAt > START_BUFFER_MAX_WAIT_MS * 3 ||
+        this.boards.every((b) =>
+          START_BUFFER !== null
+            ? b.job.readyCount >= Math.min(START_BUFFER, b.job.stages.length || START_BUFFER)
+            : this.onSchedule(b.job),
+        ),
     );
     if (this.disposed || (this.phase as RoundPhase) === "finished") return;
     this.phase = "revealing";
     this.revealNext();
+  }
+
+  /** True if, starting now, every later stage of this job should be ready before its reveal. */
+  private onSchedule(job: DrawingJob): boolean {
+    const n = job.stages.length;
+    if (!n || job.readyCount === 0) return false;
+    if (job.done || job.readyCount >= n) return true;
+    const now = Date.now();
+    for (let k = job.readyCount; k < n; k++) {
+      // stage k (0-based) is revealed at now + k * interval
+      if (job.estimateReadyAt(k) > now + k * this.intervalMs - 1000) return false;
+    }
+    return true;
   }
 
   /** When every board will have stage `index` ready (epoch ms). */
@@ -161,9 +179,11 @@ export class RoundEngine {
     const lastStage = this.boards.every((b) => b.job.stages.length > 0 && b.revealedCount >= b.job.stages.length);
     // Step length: at least REVEAL_INTERVAL_MS, longer if the next stage won't be ready by then.
     const nextIndex = this.boards[0].revealedCount;
-    const wait = lastStage
-      ? this.intervalMs
-      : Math.max(this.intervalMs, this.stageReadyAt(nextIndex) + 500 - Date.now());
+    // Always check again after one interval; if the next stage isn't there yet the
+    // not-ready branch above moves the countdown to its ETA and polls, so an early
+    // finish is revealed right away instead of waiting for a pessimistic estimate.
+    void nextIndex;
+    const wait = this.intervalMs;
     // After the last stage, give one more interval to guess, then end the round.
     this.schedule(() => (lastStage ? this.finish() : this.revealNext()), wait);
     // Broadcast after scheduling so clients get the fresh nextRevealAt.
