@@ -107,7 +107,8 @@ async function makePlan(word: string): Promise<Plan> {
 
 /* ---------------------------- round şablonları -------------------------- */
 
-const NO_TEXT = "Absolutely no text, letters, numbers, logos or signs anywhere.";
+const NO_TEXT =
+  "Absolutely no text, letters, numbers, logos or brand names anywhere: signs, posters, screens, labels and packaging must be blank.";
 
 /** Merdivenin 5 basamağı (chain stratejisi: her biri önceki görselin üstüne) */
 const LADDER: ((p: Plan) => string)[] = [

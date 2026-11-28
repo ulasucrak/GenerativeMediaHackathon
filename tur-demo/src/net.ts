@@ -117,8 +117,15 @@ export function useGame(code: string) {
       setJokers((prev) => {
         const cur = { ...prev[key] };
         if (r.kind === "zoom") {
-          cur.zoomPending = !!r.pending;
-          if (r.imageUrl) cur.zoomUrl = r.imageUrl;
+          // Görsel inene kadar "hazırlanıyor" kalsın, sonra küçük resim dolu açılsın
+          cur.zoomPending = true;
+          if (r.imageUrl) {
+            const url = r.imageUrl;
+            const img = new Image();
+            img.onload = img.onerror = () =>
+              setJokers((p) => ({ ...p, [key]: { ...p[key], zoomPending: false, zoomUrl: url } }));
+            img.src = url;
+          }
         } else if (r.kind === "audio" && r.hintText) {
           cur.hintText = r.hintText;
         } else if (r.kind === "animate") {
