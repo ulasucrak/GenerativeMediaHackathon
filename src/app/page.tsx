@@ -27,9 +27,11 @@ export default function Home() {
   };
 
   const create = (mode: GameMode) => {
-    if (!name.trim()) return setError("Önce bir isim gir");
-    saveName(name);
-    getSocket().emit("room:create", { name, mode, avatar }, (r) => {
+    // Eğitim modu on a shared class computer: no name needed.
+    const n = name.trim() || (mode === "edu" ? "Öğrenci" : "");
+    if (!n) return setError("Önce bir isim gir");
+    if (name.trim()) saveName(name);
+    getSocket().emit("room:create", { name: n, mode, avatar }, (r) => {
       if (!r.ok) return setError(r.error);
       savePlayerId(r.code, r.playerId);
       router.push(`/room/${r.code}`);
@@ -57,7 +59,7 @@ export default function Home() {
         {avatar && <AvatarPicker value={avatar} onChange={pickAvatar} />}
       </div>
 
-      <div className="home-grid">
+      <div className="home-grid" style={{ width: "min(1180px, 100%)" }}>
         <div className="chunk card peach">
           <h2>Oda kur</h2>
           <p>Ekranında QR kod çıkar, arkadaşın telefonuyla okutup katılır.</p>
@@ -66,6 +68,13 @@ export default function Home() {
             <span className="mode-note">İki kişi birbirinin kelimesini tahmin eder. Tek tur, BO3 ya da BO5 lobide seçilir.</span>
             <button className="btn white" onClick={() => create("party")}>Parti (grup)</button>
             <span className="mode-note">Kelimeyi AI seçer, herkes aynı çizimi tahmin eder. 2 ile 30 kişi arası.</span>
+          </div>
+        </div>
+        <div className="chunk card lilac">
+          <h2>Eğitim (tek bilgisayar)</h2>
+          <p>Rakip yok, oda kurmak yok. Sınıfını ve MEB müfredatından bir konu seç: hayvanlar, meslekler, Fen ve Sosyal konuları…</p>
+          <div className="row wrap" style={{ marginTop: "auto" }}>
+            <button className="btn mint" onClick={() => create("edu")}>Eğitim modunu aç</button>
           </div>
         </div>
         <div className="chunk card mint">

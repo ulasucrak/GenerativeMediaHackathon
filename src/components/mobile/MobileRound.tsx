@@ -10,6 +10,8 @@ import { JokerCard } from "@/components/JokerCard";
 import { IconClock, IconDouble, IconSound } from "@/components/Icons";
 import type { MobileRoomProps } from "./MobileRoom";
 import { MuteButton } from "./MobileTop";
+import { EduInfo } from "@/components/edu/EduInfo";
+import { categoryById } from "@/shared/curriculum";
 
 type Focus = "target" | "own";
 
@@ -42,6 +44,8 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
           ? b.solvedBy
             ? "Rakibinin kelimesini bildin"
             : "Rakibinin kelimesi"
+        : state.mode === "edu"
+          ? `${categoryById(state.edu?.categoryId)?.title ?? "Eğitim"} konusundan bir kelime`
         : b.ownerId === "ai"
           ? "AI'ın kelimesini tahmin ediyorsun"
           : "Rakibinin kelimesini tahmin et",
@@ -90,7 +94,7 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
             <span className="pill m-pill">{finished ? `Tur ${Math.max(1, state.round)} bitti` : "Çiziliyor…"}</span>
           )}
         </div>
-        {state.mode !== "party" ? (
+        {state.mode !== "party" && state.mode !== "edu" ? (
           <ScoreChip player={opponent} value={state.match?.wins[opponent?.id ?? ""]} />
         ) : (
           <span className="pill m-pill">Tur {Math.max(1, state.round)}</span>
@@ -144,9 +148,15 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
               </div>
             ))}
           </div>
+          <EduInfo state={state} />
+          {state.mode === "edu" && p.onMenu && (
+            <button className="btn white sm m-wide" onClick={p.onMenu}>
+              Konu değiştir
+            </button>
+          )}
           {p.isHost ? (
             <button className="btn m-wide" onClick={p.onNextRound}>
-              Yeni tur
+              {state.mode === "edu" ? "Sonraki kelime" : "Yeni tur"}
             </button>
           ) : (
             <p className="m-wait disp">{p.hostName} yeni turu başlatacak</p>

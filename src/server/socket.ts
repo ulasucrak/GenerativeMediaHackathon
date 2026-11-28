@@ -23,7 +23,7 @@ export function registerSocketHandlers(io: IO): void {
     };
 
     socket.on("room:create", ({ name, mode, avatar }, ack) => {
-      const r = rooms.create(mode === "party" || mode === "match" ? mode : "duel");
+      const r = rooms.create(mode === "party" || mode === "match" || mode === "edu" ? mode : "duel");
       const p = r.addPlayer(name, socket.id, undefined, avatar)!;
       join(r, p.id);
       ack({ ok: true, code: r.code, playerId: p.id });
@@ -75,6 +75,10 @@ export function registerSocketHandlers(io: IO): void {
       room.updateSettings(patch ?? {});
     });
 
+    socket.on("edu:config", ({ grade, categoryId }) => {
+      if (room && playerId) room.setEdu(grade, typeof categoryId === "string" ? categoryId : null);
+    });
+
     socket.on("match:lock", ({ word }) => {
       if (room && playerId) room.lockWord(playerId, word);
     });
@@ -82,6 +86,8 @@ export function registerSocketHandlers(io: IO): void {
     socket.on("round:next", () => {
       if (!room || playerId !== room.hostId) return;
       if (room.mode === "match") return room.startMatch(); // rematch
+      // Edu: straight on to the next word of the same topic.
+      if (room.mode === "edu") return void room.startRound().catch((err) => console.warn("[edu next]", (err as Error).message));
       room.engine?.dispose();
       room.engine = null;
       room.phase = "lobby";

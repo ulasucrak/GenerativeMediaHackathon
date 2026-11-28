@@ -9,6 +9,7 @@
  *   duel : 2 boards, each player guesses the opponent's word, first correct wins
  *   party: 1 AI board, everyone guesses, earlier correct guesses score more
  */
+import { foldTurkish } from "../shared/curriculum";
 import { nanoid } from "nanoid";
 import { DEFAULT_SETTINGS, EXTRA_TIME_MS, JOKERS, type GameSettings, type JokerStatus } from "../shared/types";
 import type { BoardPublic, GameMode, GuessPublic, GuessResult, JokerType, RoundPhase, WordProblem } from "../shared/types";
@@ -33,6 +34,10 @@ export interface BoardSpec {
   guesserIds: string[];
   /** Pre-started generation for this word, if any (see Room.pickWord). */
   job?: DrawingJob;
+  /** Edu mode: also accept the guess with Turkish letters typed as ASCII ("zurafa"). */
+  lenient?: boolean;
+  /** Edu mode: words to swap in if this one can't be drawn (instead of a random suggestion). */
+  replacementWords?: string[];
 }
 
 interface Board {
@@ -47,6 +52,8 @@ interface Board {
   /** How many times this board's word was swapped because it could not be drawn. */
   replaced: number;
   replacing: boolean;
+  lenient?: boolean;
+  replacementWords?: string[];
   hintText?: string;
   audioUrl?: string;
 }
@@ -121,6 +128,8 @@ export class RoundEngine {
       solvedBy: [],
       replaced: 0,
       replacing: false,
+      lenient: s.lenient,
+      replacementWords: s.replacementWords,
     }));
   }
 
@@ -181,8 +190,9 @@ export class RoundEngine {
     b.replaced++;
     this.cb.onLog(reason === "unsuitable" ? "Seçilen kelime bu oyun için uygun değil, yerine yeni bir kelime seçiliyor…" : "Kelime çizilemedi, yerine yeni bir kelime seçiliyor…");
     const taken = new Set(this.boards.map((x) => normalizeGuess(x.word)));
-    let word = "";
-    try {
+    let word = b.replacementWords?.find((w) => !taken.has(normalizeGuess(w))) ?? "";
+    if (word) b.replacementWords = b.replacementWords!.filter((w) => w !== word);
+    if (!word) try {
       word = (await falApi.suggestWords(3)).find((w) => !taken.has(normalizeGuess(w))) ?? "";
     } catch (err) {
       console.warn("[round] word suggestion failed:", (err as Error).message);
@@ -290,7 +300,9 @@ export class RoundEngine {
     e.used++;
     const guessesLeft = this.guessesPerStep + e.extra - e.used;
 
-    const correct = normalizeGuess(guess) === normalizeGuess(board.word);
+    const correct =
+      normalizeGuess(guess) === normalizeGuess(board.word) ||
+      (!!board.lenient && foldTurkish(normalizeGuess(guess)) === foldTurkish(normalizeGuess(board.word)));
     if (!correct) {
       const entry: GuessPublic = { playerId, text: guess };
       board.guesses = [...board.guesses.slice(-19), entry];
@@ -307,7 +319,10 @@ export class RoundEngine {
       this.winnerIds = [playerId];
       this.finish();
     } else {
-      if (board.guesserIds.every((id) => board.solvedBy.includes(id))) this.finish();
+      if (board.guesserIds.every((id) => board.solvedBy.includes(id))) {
+        this.winnerIds = [...board.solvedBy];
+        this.finish();
+      }
       else this.cb.onChange();
     }
     return { ...base, correct: true, guessesLeft };

@@ -3,7 +3,8 @@
  * TODO: move to Redis if we ever need more than one instance.
  */
 import { customAlphabet, nanoid } from "nanoid";
-import { AVATAR_IDS, DEFAULT_SETTINGS, sanitizeSettings, type GameMode, type GameSettings, type MatchPublic, type RoomState, type WordProblem } from "../shared/types";
+import { categoryById } from "../shared/curriculum";
+import { AVATAR_IDS, DEFAULT_SETTINGS, sanitizeSettings, type EduPublic, type GameMode, type GameSettings, type MatchPublic, type RoomState, type WordProblem } from "../shared/types";
 import { REVEAL_INTERVAL_MS, RoundEngine, STAGES_PER_WORD, type BoardSpec } from "./round-engine";
 import { DrawingJob } from "./drawing-job";
 import * as falApi from "./fal";
@@ -48,7 +49,92 @@ export class Room {
     public mode: GameMode,
     private readonly broadcast: (room: Room) => void,
     private readonly notify: Notify = () => {},
-  ) {}
+  ) {
+    if (mode === "edu") {
+      // Children: a bit more time per step and two guesses per step.
+      this.settings = sanitizeSettings({ stepSeconds: 15, guessesPerStep: 2 }, this.settings);
+      this.edu = { grade: 3, categoryId: null, played: 0, solved: 0, nextReady: false };
+    }
+  }
+
+  /* ------------------------------- edu mode ------------------------------- */
+  // Single device, no opponent: the child picks a grade and a MEB topic, the AI draws
+  // words from that topic one after another. The next word is drawn in the background
+  // while the result card is on screen, so "Sonraki kelime" starts almost at once.
+
+  edu: EduPublic | null = null;
+  /** Words already played per topic in this session (a topic starts over once all are used). */
+  private eduUsed = new Map<string, Set<string>>();
+  private eduNext: { word: string; job: DrawingJob; categoryId: string } | null = null;
+  private eduCountedRound = 0;
+
+  private eduPickWord(categoryId: string, exclude: string[] = []): string | null {
+    const cat = categoryById(categoryId);
+    if (!cat) return null;
+    let used = this.eduUsed.get(categoryId);
+    if (!used) this.eduUsed.set(categoryId, (used = new Set()));
+    const all = [...new Set(cat.words.map(([w]) => w))].filter((w) => !exclude.includes(w));
+    let free = all.filter((w) => !used!.has(w));
+    if (!free.length) {
+      used.clear();
+      free = all;
+    }
+    return free[Math.floor(Math.random() * free.length)] ?? null;
+  }
+
+  private eduCancelNext(): void {
+    this.eduNext?.job.cancel();
+    this.eduNext = null;
+    if (this.edu) this.edu = { ...this.edu, nextReady: false };
+  }
+
+  /** Start drawing the next word of the current topic in the background. */
+  private eduPrepareNext(tries = 0): void {
+    this.eduCancelNext();
+    const categoryId = this.edu?.categoryId;
+    if (!categoryId) return;
+    const word = this.eduPickWord(categoryId);
+    if (!word) return;
+    // Mark it now so the word after it is a different one.
+    this.eduUsed.get(categoryId)!.add(word);
+    const job = new DrawingJob(word, this.settings.stages);
+    const next = { word, job, categoryId };
+    this.eduNext = next;
+    job.onUpdate(() => {
+      if (this.eduNext !== next) return;
+      if (job.error) {
+        // Couldn't be drawn: try another word of the same topic (twice at most).
+        if (tries < 2) this.eduPrepareNext(tries + 1);
+        else this.eduCancelNext();
+        this.broadcast(this);
+      } else if (job.readyCount > 0 && this.edu && !this.edu.nextReady) {
+        this.edu = { ...this.edu, nextReady: true };
+        this.broadcast(this);
+      }
+    });
+  }
+
+  /** Edu: choose grade / topic. A null topic goes back to the topic menu. */
+  setEdu(grade: number, categoryId: string | null): void {
+    if (!this.edu) return;
+    if (this.engine && this.engine.phase !== "finished") return;
+    const g = Math.min(8, Math.max(1, Math.round(Number(grade) || this.edu.grade)));
+    const cat = categoryId ? categoryById(categoryId) : undefined;
+    const nextCat = cat && g >= cat.grades[0] && g <= cat.grades[1] ? cat.id : null;
+    if (this.engine) {
+      this.engine.dispose();
+      this.engine = null;
+      this.phase = "lobby";
+      this.log = [];
+    }
+    const changed = nextCat !== this.edu.categoryId;
+    this.edu = { ...this.edu, grade: g, categoryId: nextCat };
+    if (changed) {
+      if (nextCat) this.eduPrepareNext();
+      else this.eduCancelNext();
+    }
+    this.broadcast(this);
+  }
 
   /**
    * Start drawing a picked word right away. If it turns out it can't be drawn while
@@ -71,7 +157,7 @@ export class Room {
   }
 
   get maxPlayers(): number {
-    return this.mode === "party" ? 30 : 2;
+    return this.mode === "party" ? 30 : this.mode === "edu" ? 1 : 2;
   }
 
   /* ------------------------------ match mode ------------------------------ */
@@ -161,6 +247,12 @@ export class Room {
 
   private onEngineChange(): void {
     const e = this.engine;
+    if (this.edu && e?.phase === "finished" && this.eduCountedRound !== this.round) {
+      this.eduCountedRound = this.round;
+      const solved = e.publicBoards().some((b) => !!b.solvedBy);
+      this.edu = { ...this.edu, solved: this.edu.solved + (solved ? 1 : 0) };
+      this.eduPrepareNext();
+    }
     if (this.match && this.match.phase === "playing" && e?.phase === "finished") {
       const winnerId = e.winnerIds[0] ?? null;
       const wins = { ...this.match.wins };
@@ -216,6 +308,7 @@ export class Room {
     if (!p) return this.players.size === 0;
     p.job?.cancel();
     this.players.delete(playerId);
+    if (this.edu) this.eduCancelNext();
     if (this.hostId === playerId) this.hostId = this.players.keys().next().value ?? "";
     const wasPlaying = !!this.engine || !!this.match;
     if (wasPlaying && this.mode !== "party") {
@@ -231,6 +324,8 @@ export class Room {
       }
     }
     this.log = [`${p.name} odadan ayrıldı.`];
+    // Nobody left: stop drawing the next education word in the background.
+    if (this.players.size === 0) this.eduCancelNext();
     this.broadcast(this);
     return this.players.size === 0;
   }
@@ -278,6 +373,7 @@ export class Room {
         }
       }
     }
+    if (stagesChanged && this.edu?.categoryId) this.eduPrepareNext();
     if (stagesChanged) {
       for (const p of this.players.values()) {
         if (!p.pickedWord) continue;
@@ -291,6 +387,7 @@ export class Room {
     const ps = [...this.players.values()];
     if (this.mode === "match") return ps.length === 2;
     if (this.mode === "duel") return ps.length === 2 && ps.every((p) => p.pickedWord);
+    if (this.mode === "edu") return ps.length >= 1 && !!this.edu?.categoryId;
     return ps.length >= 1;
   }
 
@@ -304,7 +401,22 @@ export class Room {
     const ps = [...this.players.values()];
 
     let specs: BoardSpec[];
-    if (this.mode !== "party") {
+    if (this.mode === "edu") {
+      const categoryId = this.edu!.categoryId!;
+      let next = this.eduNext && this.eduNext.categoryId === categoryId && !this.eduNext.job.error ? this.eduNext : null;
+      this.eduNext = null;
+      if (!next) {
+        const word = this.eduPickWord(categoryId) ?? "kedi";
+        this.eduUsed.get(categoryId)?.add(word);
+        next = { word, job: new DrawingJob(word, this.settings.stages), categoryId };
+      }
+      const spares = (categoryById(categoryId)?.words ?? []).map(([w]) => w).filter((w) => w !== next.word);
+      spares.sort(() => Math.random() - 0.5);
+      specs = [
+        { ownerId: "ai", word: next.word, guesserIds: ps.map((p) => p.id), job: next.job, lenient: true, replacementWords: spares.slice(0, 3) },
+      ];
+      this.edu = { ...this.edu!, played: this.edu!.played + 1, nextReady: false };
+    } else if (this.mode !== "party") {
       const [a, b] = ps;
       specs = [
         { ownerId: a.id, word: a.pickedWord!, guesserIds: [b.id], job: a.job ?? undefined },
@@ -316,7 +428,7 @@ export class Room {
     }
 
     this.engine = new RoundEngine(
-      this.mode === "party" ? "party" : "duel",
+      this.mode === "party" || this.mode === "edu" ? "party" : "duel",
       specs,
       {
       onChange: () => this.onEngineChange(),
@@ -371,6 +483,7 @@ export class Room {
       nextRevealAt: e?.nextRevealAt ?? null,
       log: this.log,
       match: this.match ?? undefined,
+      edu: this.edu ?? undefined,
       serverNow: Date.now(),
     };
   }
@@ -400,6 +513,7 @@ export class RoomManager {
     const room = this.rooms.get(code.toUpperCase());
     if (!room) return;
     room.engine?.dispose();
+    room.setEdu(room.edu?.grade ?? 1, null);
     this.rooms.delete(room.code);
   }
 

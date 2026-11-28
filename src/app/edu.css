@@ -1,0 +1,73 @@
+/* ------------------------------ Eğitim modu ------------------------------ */
+.edu { max-width: 1120px; margin: 0 auto; padding: 20px 20px 28px; display: flex; flex-direction: column; gap: 18px; min-height: 100svh; }
+.edu-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.edu-title { font-family: var(--disp); font-weight: 700; font-size: clamp(28px, 4vw, 40px); color: var(--on-bg); margin: 0; }
+.edu-sub { color: var(--on-bg); font-size: 16px; max-width: 560px; }
+.edu-head-actions { justify-content: flex-end; }
+.edu-settings { padding: 14px 18px; }
+.edu-step { display: flex; flex-direction: column; gap: 10px; }
+.edu-step-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.edu-label { font-family: var(--disp); font-weight: 700; font-size: 20px; color: var(--on-bg); }
+.edu-level { font-family: var(--disp); font-weight: 600; color: var(--on-bg); opacity: 0.75; font-size: 14px; }
+
+.edu-grades { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; }
+.edu-grade {
+  font-family: var(--disp); color: var(--ink); background: var(--paper);
+  border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 4px 0 var(--ink);
+  padding: 8px 4px; display: flex; flex-direction: column; align-items: center; cursor: pointer;
+}
+.edu-grade b { font-size: 28px; line-height: 1; }
+.edu-grade span { font-size: 13px; font-weight: 600; }
+.edu-grade.on { background: var(--butter); transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+
+.edu-ders { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.edu-ders button {
+  font-family: var(--disp); font-weight: 600; font-size: 14px; color: var(--ink); background: var(--paper);
+  border: 2.5px solid var(--ink); border-radius: 999px; padding: 4px 12px; cursor: pointer;
+}
+.edu-ders button.on { background: var(--lilac); }
+
+.edu-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.edu-cat {
+  text-align: left; font-family: var(--ui); color: var(--ink);
+  border: 3px solid var(--ink); border-radius: 18px; box-shadow: 0 5px 0 var(--ink);
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; min-height: 120px;
+  transition: transform 80ms, box-shadow 80ms;
+}
+.edu-cat.peach { background: var(--peach); }
+.edu-cat.mint { background: var(--mint); }
+.edu-cat.butter { background: var(--butter); }
+.edu-cat.lilac { background: var(--lilac); }
+.edu-cat.sky { background: var(--sky); }
+.edu-cat.gum { background: var(--gum); }
+.edu-cat:hover { transform: translateY(-2px); box-shadow: 0 7px 0 var(--ink); }
+.edu-cat.on { outline: 4px solid var(--paper); outline-offset: -9px; transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+.edu-cat-ders { font-family: var(--disp); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.8; }
+.edu-cat-title { font-family: var(--disp); font-size: 20px; line-height: 1.15; }
+.edu-cat-unite { font-size: 12.5px; line-height: 1.3; opacity: 0.85; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.edu-cat-count { margin-top: auto; font-family: var(--disp); font-weight: 600; font-size: 13px; }
+
+.edu-go { position: sticky; bottom: 12px; display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+.edu-go-rule { font-size: 14px; margin-top: 2px; }
+.edu-start { min-width: 150px; height: 58px; font-size: 22px; }
+
+/* result card: "Biliyor musun?" */
+.edu-info { background: var(--butter); border: 3px solid var(--ink); border-radius: 16px; padding: 10px 14px; text-align: left; max-width: 460px; }
+.edu-info b { font-family: var(--disp); display: block; margin-bottom: 2px; }
+.edu-info small { display: block; margin-top: 6px; color: var(--muted); }
+
+/* phones */
+@media (max-width: 760px) {
+  .edu { padding: 12px 12px 16px; gap: 14px; }
+  .edu-sub { font-size: 14px; }
+  .edu-grades { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .edu-grade b { font-size: 22px; }
+  .edu-cats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .edu-cat { min-height: 104px; padding: 10px; }
+  .edu-cat-title { font-size: 16px; }
+  .edu-cat-unite { display: none; }
+  .edu-go { bottom: 8px; padding: 10px 12px; }
+  .edu-go-rule { display: none; }
+  .edu-start { min-width: 110px; height: 52px; font-size: 20px; }
+  .m-result .edu-info { max-width: none; }
+}
