@@ -11,18 +11,19 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { deflateSync } from "node:zlib";
+import { pathToFileURL } from "node:url";
 
 const KEY = process.env.FAL_KEY || "proxy-injected"; // bulutta proxy gerçek anahtarı ekler
 const QUEUE = "https://queue.fal.run";
 
-const EDIT_MODELS = {
+export const EDIT_MODELS = {
   gpt: { id: "openai/gpt-image-2.6/sunburst/edit", extra: { quality: "low" } },
   banana: { id: "google/nano-banana-2.1/edit", extra: {} },
 };
 
 /* ------------------------------ fal queue ------------------------------- */
 
-async function falRun(model, input) {
+export async function falRun(model, input) {
   const headers = { "Content-Type": "application/json", Authorization: `Key ${KEY}` };
   const sub = await fetch(`${QUEUE}/${model}`, { method: "POST", headers, body: JSON.stringify(input) });
   if (!sub.ok) throw new Error(`${model} submit ${sub.status}: ${await sub.text()}`);
@@ -40,7 +41,7 @@ async function falRun(model, input) {
 
 /* ---------------------------- blank canvas ------------------------------ */
 
-function whitePngDataUri(size = 1024) {
+export function whitePngDataUri(size = 1024) {
   const crcTable = Array.from({ length: 256 }, (_, n) => {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -94,7 +95,7 @@ Never use text, letters, numbers, logos or signs in any step.
 Return JSON: {"english":"...","r1":"<object to draw>","r2":"<object to add>","r3":"<environment to add>","r4":"<coloring instructions>","r5_target":"<what to circle>","r5_detail":"<close-up detail for the inset>"}`;
 }
 
-async function planFor(word) {
+export async function planFor(word) {
   const data = await falRun("openrouter/router", {
     model: "google/gemini-2.5-flash",
     system_prompt: DIRECTOR_SYSTEM,
@@ -107,9 +108,9 @@ async function planFor(word) {
 
 /* --------------------------- round templates ---------------------------- */
 
-const NO_TEXT = "Absolutely no text, letters, numbers, logos or signs anywhere.";
+export const NO_TEXT = "Absolutely no text, letters, numbers, logos or signs anywhere.";
 
-const ROUNDS = [
+export const ROUNDS = [
   (p) => `On this blank white paper draw ONLY: ${p.r1}. Simple thin black pen line art, outlines only, no shading, no color, no background, centered, medium size. ${NO_TEXT}`,
   (p) => `Keep every existing line exactly as it is, same position. Add soft grey pencil shading and volume to what is drawn, and add: ${p.r2}, in the same black-and-white pencil style. Still no color and no background. ${NO_TEXT}`,
   (p) => `Keep everything already drawn exactly in place. Add the surrounding environment and background: ${p.r3}. Same black-and-white shaded pencil style, no color yet. ${NO_TEXT}`,
@@ -152,6 +153,7 @@ async function runWord(modelKey, word) {
   await writeFile(new URL("timings.json", dir), JSON.stringify({ timings, urls }, null, 2));
 }
 
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 const [modelKey, ...words] = process.argv.slice(2);
 if (!EDIT_MODELS[modelKey] || words.length === 0) {
   console.error("Kullanım: node ladder.mjs <gpt|banana> <kelime> [...]");
@@ -159,3 +161,4 @@ if (!EDIT_MODELS[modelKey] || words.length === 0) {
 }
 const results = await Promise.allSettled(words.map((w) => runWord(modelKey, w)));
 results.forEach((r, i) => r.status === "rejected" && console.error(`[${modelKey}/${words[i]}] HATA`, r.reason));
+}

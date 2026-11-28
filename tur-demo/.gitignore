@@ -1,5 +1,5 @@
 experiments/out/**/*.png
 experiments/*.log
-experiments/sheet.html
+experiments/sheet*.html
 node_modules/
 .env*

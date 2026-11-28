@@ -126,11 +126,21 @@ Script: `experiments/ladder.mjs`, karşılaştırma görseli: `experiments/sheet
   ~15 sn gecikmeyle geliyor. Tahmin süresi 10 sn olunca zincir round'ları biraz geriden takip eder.
   Kalem animasyonu bu bekleyişi örter. Daha hızlı model ya da düşük çözünürlük de denenebilir.
 
+## Çizim stratejisi kararı
+
+- **chain (varsayılan):** Kelime kilitlendiği an zincir başlar ve durmadan ilerler; gösterilen round'u beklemez.
+  Gerçek fal ölçümü (sim): R1 kilitten ~11-17 sn sonra, sonraki adımlar ~14-19 sn arayla hazır.
+  Birisi bilince kalan adımlar iptal edilir (fal kuyruğuna cancel gider).
+- **reverse (`DRAW_STRATEGY=reverse`):** Önce renkli final sahne, diğer round'lar ondan paralel sadeleştirilir.
+  Görsel tutarlılığı çok daha iyi (`experiments/sheet-rev.png`), ama R1 kilitten 30-57 sn sonra hazır.
+  Uzun kelime seçme süreli bir "zor mod" için uygun.
+- Model: `google/nano-banana-2.1/edit` (karar verildi).
+
 ## Durum
 
 - [x] F0: Kurgu netleştirme, bu doküman
 - [x] F0.5: Detay merdiveni prompt denemesi (fal), sonuçlar yukarıda
-- [ ] F1: Sunucu: Maç/Tur/Round durum makinesi, oda/QR, socket (mock mod)
+- [x] F1: Sunucu: Maç/Tur/Round durum makinesi, oda, socket, mock + fal AI katmanı (testler + iki botla sim, gerçek fal ile de denendi)
 - [ ] F2: Arayüz: intro'lar, süre çubukları, bölünmüş ekran, kalem animasyonu, chat, perde, skor
 - [ ] F3: fal: sanat yönetmeni promptu ve zincir entegrasyonu
 - [ ] F4: Test: bulutta iki sekmeyle uçtan uca, yerelde telefonla QR
