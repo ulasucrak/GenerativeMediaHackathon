@@ -25,3 +25,9 @@ export const IconCrown = () => (
     <path d="M4 17l-1-9 5 4 4-6 4 6 5-4-1 9z" {...p} fill="#ffe58f" />
   </svg>
 );
+export const IconMute = () => (
+  <svg viewBox="0 0 24 24" aria-hidden>
+    <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" {...p} />
+    <path d="M16 9.5l5 5M21 9.5l-5 5" {...p} />
+  </svg>
+);

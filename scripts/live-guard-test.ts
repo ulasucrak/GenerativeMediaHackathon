@@ -27,13 +27,15 @@ interface Row { word: string; step: number; part: string; attempts: string; rawP
 const rows: Row[] = [];
 
 for (const word of words) {
-  const parts = await fal.splitIntoParts(word, STEPS);
+  const plan = await fal.planDrawing(word, STEPS);
+  const parts = plan.parts;
+  console.log(`\n${word}: ${plan.depiction}\n  ${parts.join("\n  ")}`);
   const frames: Buffer[] = [];
-  let url = await fal.drawFirstStage(parts[0]);
+  let url = await fal.drawFirstStage(parts[0], plan);
   frames.push(await fetchImage(url));
   for (let i = 1; i < parts.length; i++) {
     const t = Date.now();
-    const res = await fal.addPart(url, parts[i], i + 1);
+    const res = await fal.addPart(url, parts[i], i + 1, { plan, total: parts.length, prevBuffer: frames[i - 1] });
     const shipped = await fetchImage(res.url);
     const exact = compareMasks(await inkMask(frames[i - 1]), await inkMask(shipped), 0).preserved;
     rows.push({

@@ -57,6 +57,8 @@ export interface BoardPublic {
   stages: DrawingStage[];
   revealedCount: number;
   totalStages: number;
+  /** Stages generated so far (for the "drawing…" progress; images stay hidden). */
+  readyCount: number;
   /** Letters per word of the secret, e.g. "deniz feneri" -> [5, 6]. Drives the letter tiles. */
   wordPattern: number[];
   /** Wrong guesses so far, oldest first (capped). */

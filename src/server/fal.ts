@@ -65,38 +65,64 @@ const MOCK_WORDS = ["bisiklet", "zürafa", "deniz feneri", "astronot", "kaktüs"
 /* ------------------------------ public API ------------------------------- */
 
 /** 3 word suggestions for the duel word-pick screen. */
-const CATEGORIES = ["hayvanlar", "yiyecekler", "taşıtlar", "meslekler", "ev eşyaları", "doğa", "spor", "müzik aletleri", "giysiler", "fantastik varlıklar", "binalar", "aletler"];
+// Only categories whose words have one obvious simple line icon. (Places, institutions,
+// professions and soft clothing like "üniversite" or "atkı" came out incoherent.)
+const CATEGORIES = ["hayvanlar", "meyve ve sebzeler", "taşıtlar", "ev eşyaları", "doğa", "spor aletleri", "müzik aletleri", "fantastik varlıklar", "aletler", "mutfak eşyaları", "oyuncaklar"];
 
 export async function suggestWords(count = 3, language = "Turkish"): Promise<string[]> {
   if (MOCK_MODE) return [...MOCK_WORDS].sort(() => Math.random() - 0.5).slice(0, count);
   // Random categories keep the LLM from suggesting the same few words every time.
   const cats = [...CATEGORIES].sort(() => Math.random() - 0.5).slice(0, count).join(", ");
   const out = await llm(
-    `Give ${count} different concrete, easily drawable nouns for a Pictionary-style game, in ${language}, one from each of these categories: ${cats}. Avoid the most obvious choices. Mix easy and medium difficulty, single words preferred. Respond with a JSON array of strings only, no prose.`,
+    `Give ${count} different nouns for a drawing guessing game, in ${language}, one from each of these categories: ${cats}.
+Every word must be a concrete physical object that a child could recognise from a simple black line icon with a distinctive silhouette (like "gitar", "kaplumbağa", "şemsiye").
+Do NOT give places, buildings, institutions, professions, abstract ideas, soft clothing or anything that needs text or color to recognise.
+Avoid the most obvious choices. Single words preferred. Respond with a JSON array of strings only, no prose.`,
     "You are a word generator for a drawing guessing game. You always answer with JSON only.",
   );
   return extractJson<string[]>(out).slice(0, count);
 }
 
+export interface DrawingPlan {
+  /** English name of the thing being drawn (for the image model, never shown). */
+  subject: string;
+  /** One sentence describing the final simple icon and its layout. */
+  depiction: string;
+  /** What each step adds, with where on the canvas. */
+  parts: string[];
+}
+
 /**
- * Split a word into ordered drawing parts, from least to most revealing.
- * e.g. "bisiklet" -> ["two wheels", "frame", "handlebar", "pedals", "seat"]
+ * Plan the drawing: pick one iconic, coherent depiction of the word, then split it
+ * into steps from least to most revealing, each saying what to add and where.
  */
-export async function splitIntoParts(word: string, maxParts = 5): Promise<string[]> {
-  if (MOCK_MODE) return Array.from({ length: maxParts }, (_, i) => `parça ${i + 1}`);
+export async function planDrawing(word: string, maxParts = 5): Promise<DrawingPlan> {
+  if (MOCK_MODE)
+    return { subject: word, depiction: "mock", parts: Array.from({ length: maxParts }, (_, i) => `parça ${i + 1}`) };
   const out = await llm(
-    `The secret word is "${word}" (it may be Turkish or another language; translate it to English first).
-Plan a simple black-marker doodle of exactly this object/concept, built up in ${maxParts} sequential steps.
-Order the steps from LEAST revealing to MOST revealing so it is hard to guess early; the last step makes it obvious.
-Each step is a short English phrase describing only what to ADD to the drawing (e.g. "four straight legs", "a flat rectangular top").
-Never write the word itself or any letters into the drawing.
-Respond with JSON only, no prose: {"english": "<translation>", "parts": ["...", "..."]}`,
-    "You plan step-by-step doodles for a drawing guessing game. You always answer with a single JSON object.",
+    `The secret word is "${word}" (it may be Turkish; translate it to English first).
+1. Choose ONE simple, iconic black line drawing that makes this word guessable, like an emoji or a road-sign icon.
+   For places, abstract or hard words use the most recognisable symbol (e.g. university -> a classical building with columns, a triangular roof and a graduation cap above it; scarf -> a long striped scarf with fringed ends, loosely wrapped like an S).
+   The whole icon is centred and fills about 70% of a square canvas.
+2. Split drawing that icon into exactly ${maxParts} steps, ordered from LEAST revealing to MOST revealing; the last step makes it obvious.
+   Step 1 is a large basic outline shape in the centre. Every later step ADDS one element and says exactly where it goes relative to what is already drawn (e.g. "two triangular ears on top of the circle, left and right").
+   Never add letters, numbers, text or extra objects that are not part of the icon.
+Respond with JSON only: {"subject": "<english word>", "depiction": "<one sentence>", "parts": ["...", "..."]}`,
+    "You plan step-by-step line drawings for a drawing guessing game. You always answer with a single JSON object.",
   );
-  const parsed = extractJson<{ english?: string; parts?: string[] } | string[]>(out);
-  const parts = Array.isArray(parsed) ? parsed : parsed.parts ?? [];
+  const parsed = extractJson<Partial<DrawingPlan> | string[]>(out);
+  const parts = Array.isArray(parsed) ? parsed : (parsed.parts ?? []);
   if (parts.length === 0) throw new Error(`No drawing parts for "${word}"`);
-  return parts.slice(0, maxParts);
+  return {
+    subject: (!Array.isArray(parsed) && parsed.subject) || word,
+    depiction: (!Array.isArray(parsed) && parsed.depiction) || "",
+    parts: parts.slice(0, maxParts).map(String),
+  };
+}
+
+/** Back-compat helper: just the parts. */
+export async function splitIntoParts(word: string, maxParts = 5): Promise<string[]> {
+  return (await planDrawing(word, maxParts)).parts;
 }
 
 let blankCanvasUrl: Promise<string> | null = null;
@@ -123,13 +149,21 @@ async function edit(imageUrl: string, prompt: string, model = models.edit): Prom
 }
 
 /** First stage: draw the first part on a blank white canvas. */
-export async function drawFirstStage(part: string): Promise<string> {
-  if (MOCK_MODE) return mockImage(part, 1);
-  return edit(await getBlankCanvas(), `On this blank white paper, draw only: ${part}. ${STYLE}`);
+export async function drawFirstStage(part: string, plan?: DrawingPlan): Promise<string> {
+  if (MOCK_MODE) {
+    await new Promise((r) => setTimeout(r, Number(process.env.MOCK_STEP_MS ?? 0)));
+    return mockImage(part, 1);
+  }
+  const context = plan ? ` This is the first step of a drawing of ${plan.depiction || plan.subject}; draw ONLY this first part, nothing else, centred and large.` : "";
+  return edit(await getBlankCanvas(), `On this blank white paper, draw only: ${part}.${context} ${STYLE}`);
 }
 
 export interface AddPartResult {
   url: string;
+  /** The shipped PNG, so the next step doesn't need to download it again. */
+  buffer?: Buffer;
+  /** True when every attempt was rejected and the previous frame was kept. */
+  skipped?: boolean;
   /** Guard report of the frame that was used (before compositing). */
   report: GuardReport;
   attempts: { model: string; report: GuardReport }[];
@@ -143,9 +177,19 @@ export interface AddPartResult {
  * ship is always the previous image darken-blended over the candidate, so old
  * strokes are kept pixel for pixel no matter what the model did.
  */
-export async function addPart(previousImageUrl: string, part: string, step: number): Promise<AddPartResult> {
-  const prompt = `Add only this to the drawing: ${part}. Keep every existing line exactly as it is, same position and thickness. ${STYLE}`;
-  return addPartGuarded(previousImageUrl, part, step, (url, model) => edit(url, prompt, model));
+export async function addPart(
+  previousImageUrl: string,
+  part: string,
+  step: number,
+  opts: { plan?: DrawingPlan; total?: number; prevBuffer?: Buffer } = {},
+): Promise<AddPartResult> {
+  const { plan, total } = opts;
+  const context = plan
+    ? ` The finished drawing (after ${total ?? "all"} steps) will be ${plan.depiction || plan.subject}; this is step ${step}, so add ONLY this one element and place it where it belongs in that picture.`
+    : "";
+  const prompt = `Add only this to the drawing: ${part}.${context} Do not redraw, move, resize or restyle anything that is already on the paper; keep every existing line exactly as it is. ${STYLE}`;
+  const strict = `${prompt} IMPORTANT: the existing drawing must stay pixel-identical. Only draw new lines in empty white space.`;
+  return addPartGuarded(previousImageUrl, part, step, (url, model, attempt) => edit(url, attempt === 0 ? prompt : strict, model), opts.prevBuffer);
 }
 
 /** Guarded add with an injectable editor (used by tests and by mock mode). */
@@ -153,21 +197,23 @@ export async function addPartGuarded(
   previousImageUrl: string,
   part: string,
   step: number,
-  editor: (url: string, model: string) => Promise<string>,
+  editor: (url: string, model: string, attempt: number) => Promise<string>,
+  prevBuffer?: Buffer,
 ): Promise<AddPartResult> {
   if (MOCK_MODE && !process.env.STROKE_GUARD_TEST) {
     const ok = { preserved: 1, added: 1, ok: true };
+    await new Promise((r) => setTimeout(r, Number(process.env.MOCK_STEP_MS ?? 0)));
     return { url: mockImage(part, step), report: ok, attempts: [] };
   }
-  const prev = await fetchImage(previousImageUrl);
+  const prev = prevBuffer ?? (await fetchImage(previousImageUrl));
   const plan = [models.edit, models.edit, models.editFallback];
   const attempts: AddPartResult["attempts"] = [];
   let best: { buf: Buffer; report: GuardReport } | null = null;
 
-  for (const model of plan) {
+  for (const [attempt, model] of plan.entries()) {
     let buf: Buffer;
     try {
-      buf = await fetchImage(await editor(previousImageUrl, model));
+      buf = await fetchImage(await editor(previousImageUrl, model, attempt));
     } catch (err) {
       console.warn(`[stroke-guard] ${model} failed:`, (err as Error).message);
       continue;
@@ -182,8 +228,14 @@ export async function addPartGuarded(
   }
   if (!best) throw new Error("Çizim adımı üretilemedi");
 
+  if (!best.report.ok && best.report.preserved < 0.75) {
+    // Every attempt redrew the picture. Compositing that would leave ghost copies of
+    // moved shapes (the incoherent "üniversite" frames), so keep the previous frame.
+    console.warn(`[stroke-guard] step ${step}: all attempts redrew the drawing, keeping previous frame`);
+    return { url: previousImageUrl, buffer: prev, report: best.report, attempts, skipped: true };
+  }
   const composed = await composeKeepingStrokes(prev, best.buf);
-  return { url: await storeImage(composed), report: best.report, attempts };
+  return { url: await storeImage(composed), buffer: composed, report: best.report, attempts };
 }
 
 const score = (r: GuardReport) => r.preserved + (r.added > 0 ? 0.01 : 0);

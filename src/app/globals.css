@@ -223,3 +223,30 @@ p { margin: 0; }
 }
 .rules { margin-top: auto; display: flex; flex-direction: column; gap: 2px; font-size: 14px; background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; padding: 10px 12px; }
 .pip-video { position: absolute; right: 8px; bottom: 34px; width: 28%; aspect-ratio: 1; object-fit: contain; background: #fff; border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 4px 0 var(--ink); }
+
+/* step timer */
+.step-timer { display: flex; align-items: center; gap: 10px; background: var(--paper); border: 3px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 var(--ink); padding: 4px 14px 4px 6px; color: var(--ink); }
+.step-timer.urgent { background: var(--gum); animation: throb 1s ease-in-out infinite; }
+.ring-lg { width: 52px; height: 52px; flex: none; }
+.timer-col { display: flex; flex-direction: column; gap: 4px; width: 170px; }
+.timer-label { font-family: var(--disp); font-weight: 600; font-size: 15px; white-space: nowrap; }
+.timer-bar { height: 10px; border: 2px solid var(--ink); border-radius: 999px; background: #fff; overflow: hidden; }
+.timer-bar span { display: block; height: 100%; background: var(--peach); transition: width 100ms linear; }
+.step-timer.urgent .timer-bar span { background: var(--ink); }
+@keyframes throb { 50% { transform: scale(1.04); } }
+
+/* loader */
+.loader { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--graphite); }
+.loader-art { width: min(260px, 60%); }
+.loader-line { fill: none; stroke: var(--graphite); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 260; stroke-dashoffset: 260; animation: draw 2.4s ease-in-out infinite; }
+.loader-pencil { offset-path: path("M20 80 C 45 20, 70 20, 90 70 S 140 110, 180 40"); offset-rotate: 0deg; animation: pencil 2.4s ease-in-out infinite; }
+.loader-text { font-family: var(--disp); font-weight: 700; font-size: 22px; color: var(--ink); }
+.loader-pips { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+@keyframes draw { 0% { stroke-dashoffset: 260; } 70%, 100% { stroke-dashoffset: 0; } }
+@keyframes pencil { 0% { offset-distance: 0%; } 70%, 100% { offset-distance: 100%; } }
+
+/* new part flash */
+.pad.flash::after { content: "Yeni parça!"; position: absolute; top: 30px; left: 50%; transform: translateX(-50%); font-family: var(--disp); font-weight: 700; font-size: 18px; color: var(--ink); background: var(--butter); border: 3px solid var(--ink); border-radius: 999px; padding: 2px 14px; animation: flash 1.4s ease-out forwards; }
+@keyframes flash { 0% { opacity: 0; transform: translate(-50%, -6px); } 15% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }
+.icon-btn { width: 44px; height: 44px; padding: 0; }
+.icon-btn svg { width: 22px; height: 22px; }

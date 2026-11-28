@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { DrawingLoader } from "./DrawingLoader";
 import type { BoardPublic, PlayerPublic } from "@/shared/types";
 import { Avatar } from "./Avatar";
 import { LetterTiles } from "./LetterTiles";
@@ -24,6 +25,13 @@ interface Props {
 export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel, winText, showJokerResults }: Props) {
   const current = board.stages[board.stages.length - 1];
   const audio = useRef<HTMLAudioElement>(null);
+  // Flash "Yeni parça!" when a new step appears (not on the first one).
+  const [flashKey, setFlashKey] = useState(0);
+  const seen = useRef(board.revealedCount);
+  useEffect(() => {
+    if (board.revealedCount > seen.current && board.revealedCount > 1 && !board.word) setFlashKey((k) => k + 1);
+    seen.current = board.revealedCount;
+  }, [board.revealedCount, board.word]);
   // The animation belongs to the step it was made from; a new step shows the new drawing.
   const showVideo = showJokerResults && board.videoUrl && board.videoStep === board.revealedCount && !board.word;
   // Video often arrives a step or two later (it takes 1–3 min): show it small in the corner.
@@ -41,7 +49,7 @@ export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel
         <div className="lane-score">{player?.score ?? 0}</div>
       </div>
 
-      <div className="pad">
+      <div className={flashKey ? "pad flash" : "pad"} key={flashKey}>
         <div className="pad-holes">
           {Array.from({ length: holes }, (_, i) => (
             <span key={i} />
@@ -53,7 +61,7 @@ export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel
           ) : current?.imageUrl ? (
             <img src={current.imageUrl} alt="AI çizimi" />
           ) : (
-            <span className="pad-wait">Kurşun kalem açılıyor…</span>
+            <DrawingLoader ready={board.readyCount} total={board.totalStages} />
           )}
         </div>
         <div className="pips">

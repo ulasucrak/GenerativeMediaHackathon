@@ -6,8 +6,9 @@ import { getSocket, loadName, loadPlayerId, saveName, savePlayerId } from "@/lib
 import { QrCode } from "@/components/QrCode";
 import { Lane } from "@/components/Lane";
 import { Avatar } from "@/components/Avatar";
-import { TimerRing } from "@/components/TimerRing";
-import { IconCrown, IconDouble, IconPlay, IconSound } from "@/components/Icons";
+import { StepTimer } from "@/components/StepTimer";
+import { isMuted, setMuted, sfx, unlockAudio } from "@/lib/sound";
+import { IconCrown, IconDouble, IconMute, IconPlay, IconSound } from "@/components/Icons";
 import type { JokerType } from "@/shared/types";
 import { JokerCard } from "@/components/JokerCard";
 
@@ -99,11 +100,34 @@ export default function RoomPage() {
     if (phase === "revealing") guessInput.current?.focus();
   }, [phase]);
 
+  // Sound: unlock on first interaction (browser autoplay rules), then cue events.
+  const [muted, setMutedState] = useState(false);
+  useEffect(() => {
+    setMutedState(isMuted());
+    const unlock = () => unlockAudio();
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, []);
+  const soundPhase = useRef(phase);
+  useEffect(() => {
+    if (phase === "revealing" && soundPhase.current !== "revealing") sfx.start();
+    if (phase === "finished" && soundPhase.current === "revealing") {
+      if (state?.winnerIds.includes(playerId ?? "")) sfx.win();
+      else if (state?.winnerIds.length) sfx.lose();
+    }
+    soundPhase.current = phase;
+  }, [phase, state?.winnerIds, playerId]);
+
   // A new drawing step renews the guess, so clear the old feedback and refocus.
   const targetStep = state?.boards.find((b) => !!playerId && b.guesserIds.includes(playerId))?.revealedCount;
   useEffect(() => {
     setFeedback(null);
     guessInput.current?.focus();
+    if (targetStep && targetStep > 1) sfx.newPart();
   }, [targetStep]);
 
   if (needsName) {
@@ -184,7 +208,8 @@ export default function RoomPage() {
     const g = guess.trim();
     if (!g || !myTarget) return;
     setGuess("");
-    socket.emit("round:guess", { boardId: myTarget.id, guess: g }, (r) =>
+    socket.emit("round:guess", { boardId: myTarget.id, guess: g }, (r) => {
+      if (!r.correct && !r.rejected) sfx.wrong();
       setFeedback(
         r.correct
           ? "Bildin!"
@@ -195,12 +220,13 @@ export default function RoomPage() {
               : r.guessesLeft
                 ? `“${g}” değil, bir hakkın daha var`
                 : `“${g}” değil. Yeni parça gelince tekrar dene`,
-      ),
-    );
+      );
+    });
   };
   const playJoker = (joker: JokerType) => {
     if (!myTarget) return;
     socket.emit("round:joker", { boardId: myTarget.id, joker });
+    sfx.joker();
     if (joker === "doubleGuess") {
       setFeedback("Çift tahmin: bu adımda bir hakkın daha var");
       setTimeout(() => guessInput.current?.focus(), 100);
@@ -224,10 +250,30 @@ export default function RoomPage() {
         <span className="pill">{state.mode === "duel" ? "Düello" : "Parti"}</span>
       </div>
       <div className="row">
-        {inRound && <TimerRing until={state.phase === "revealing" ? state.nextRevealAt : null} />}
-        <span className="pill">{PHASE_LABELS[state.phase]}</span>
+        {state.phase === "revealing" && (
+          <StepTimer
+            until={state.nextRevealAt}
+            label={
+              state.boards.length && state.boards.every((b) => b.revealedCount >= b.totalStages)
+                ? "Son tahmin süresi"
+                : `Sonraki parça · Adım ${myTarget?.revealedCount ?? 1}/${myTarget?.totalStages ?? 5}`
+            }
+          />
+        )}
+        {state.phase !== "revealing" && <span className="pill">{PHASE_LABELS[state.phase]}</span>}
       </div>
       <div className="row right">
+        <button
+          className="btn white sm icon-btn"
+          aria-label={muted ? "Sesi aç" : "Sesi kapat"}
+          title={muted ? "Sesi aç" : "Sesi kapat"}
+          onClick={() => {
+            setMuted(!muted);
+            setMutedState(!muted);
+          }}
+        >
+          {muted ? <IconMute /> : <IconSound />}
+        </button>
         {resultText && <span className="pill" style={{ background: "var(--butter)" }}>{resultText}</span>}
         {state.phase === "finished" &&
           (isHost ? (

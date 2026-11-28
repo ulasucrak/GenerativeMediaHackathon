@@ -88,6 +88,15 @@ npm test                                   # çevrimdışı testler (koruma + ta
 npm run test:live-guard -- kedi bisiklet   # gerçek fal ile, .logs/guard-test/ altına kareleri yazar
 ```
 
+## Zamanlama
+
+Adımlar sıralı üretilir (her biri bir öncekini düzenler, adım başı ~15-20 sn). Bu yüzden:
+
+- Çizim, kelime seçildiği anda arka planda başlar.
+- Tur, her tahtada en az `START_BUFFER` (varsayılan 2) parça hazır olunca açılır (en fazla 20 sn bekler).
+- Adım süresi `REVEAL_INTERVAL_MS`'den kısa olmaz; sonraki parça daha geç hazır olacaksa geri sayım ölçülen üretim süresine göre uzar, sıfırda takılı kalmaz.
+- Her kelimenin planı ve kareleri `.logs/frames/` altına kaydedilir (`SAVE_FRAMES=0` ile kapatılır).
+
 ## Tahmin kuralları ve jokerler
 
 - Her çizim adımında **1 tahmin hakkı** var, yeni parça gelince yenilenir.
