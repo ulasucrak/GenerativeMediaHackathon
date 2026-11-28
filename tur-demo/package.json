@@ -9,7 +9,8 @@
     "start": "NODE_ENV=production tsx server/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test server/*.test.ts",
-    "sim": "tsx scripts/sim.ts"
+    "sim": "tsx scripts/sim.ts",
+    "check-fal": "tsx scripts/check-fal.ts"
   },
   "engines": {
     "node": ">=20"

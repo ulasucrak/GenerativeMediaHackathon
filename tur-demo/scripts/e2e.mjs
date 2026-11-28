@@ -19,9 +19,19 @@ mkdirSync(SHOTS, { recursive: true });
 
 const errors = [];
 const browser = await chromium.launch();
-const desk = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SCALE });
+/** E2E_VIDEO=klasör: iki tarayıcının da videosunu kaydeder */
+const VIDEO = process.env.E2E_VIDEO;
+const desk = await browser.newContext({
+  viewport: { width: 1440, height: 900 },
+  deviceScaleFactor: SCALE,
+  ...(VIDEO && { recordVideo: { dir: `${VIDEO}/desktop`, size: { width: 1280, height: 800 } } }),
+});
 const { deviceScaleFactor: _d, ...iphone } = devices["iPhone 13"];
-const phoneCtx = await browser.newContext({ ...iphone, deviceScaleFactor: SCALE === 1 ? 1 : 3 });
+const phoneCtx = await browser.newContext({
+  ...iphone,
+  deviceScaleFactor: SCALE === 1 ? 1 : 3,
+  ...(VIDEO && { recordVideo: { dir: `${VIDEO}/phone`, size: { width: 390, height: 664 } } }),
+});
 const host = await desk.newPage();
 const phone = await phoneCtx.newPage();
 for (const [name, page] of [["host", host], ["phone", phone]]) {
@@ -180,6 +190,8 @@ await peekWatch;
 step(`büyüteç ${seen.peek ? "✓" : "görülmedi"}`);
 if (!seen.peek) process.exitCode = 1;
 if (REAL) step(`jokerler: video ${seen.video ? "✓" : "görülmedi"}`);
+await desk.close();
+await phoneCtx.close(); // videolar kapanışta diske yazılır
 await browser.close();
 if (errors.length) {
   console.log("KONSOL HATALARI:\n" + errors.join("\n"));

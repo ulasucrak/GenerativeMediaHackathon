@@ -11,6 +11,15 @@ npm install
 npm run dev                 # http://localhost:3000 (AI anahtarı yoksa mock mod)
 ```
 
+**Yapay zekâyı açmak:** `tur-demo/.env` dosyasına `FAL_KEY=...` yaz (https://fal.ai/dashboard/keys), sonra:
+
+```bash
+npm run check-fal           # anahtar çalışıyor mu? (tek ucuz çağrı)
+npm run dev                 # terminalde "AI: fal (nano-banana-2.1, chain)" görünmeli
+```
+
+Terminalde `AI: mock` ya da lobide kırmızı "Yapay zekâ kapalı" uyarısı görüyorsan anahtar okunmamıştır.
+
 `.env` (tur-demo/ içinde, git'e girmez):
 
 ```
