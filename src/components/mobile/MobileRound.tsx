@@ -1,0 +1,323 @@
+"use client";
+/* eslint-disable @next/next/no-img-element */
+import { useEffect, useRef, useState } from "react";
+import type { BoardPublic, PlayerPublic } from "@/shared/types";
+import { Avatar } from "@/components/Avatar";
+import { DrawingLoader } from "@/components/DrawingLoader";
+import { LetterTiles } from "@/components/LetterTiles";
+import { StepTimer } from "@/components/StepTimer";
+import { JokerCard } from "@/components/JokerCard";
+import { IconDouble, IconPlay, IconSound } from "@/components/Icons";
+import type { MobileRoomProps } from "./MobileRoom";
+import { MuteButton } from "./MobileTop";
+
+type Focus = "target" | "own";
+
+/** Phone round screen: one big drawing, the other as a tappable mini card, guess + jokers below. */
+export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
+  const { state, me, opponent, myTarget, myOwn } = p;
+  const finished = state.phase === "finished";
+  const [focus, setFocus] = useState<Focus>("target");
+  const input = useRef<HTMLInputElement>(null);
+  const audio = useRef<HTMLAudioElement>(null);
+
+  // A new round always opens on the drawing you guess.
+  useEffect(() => setFocus("target"), [state.round]);
+
+  const big = focus === "own" && myOwn ? myOwn : (myTarget ?? myOwn);
+  const small = big === myTarget ? myOwn : myTarget;
+  const allDone = state.boards.length > 0 && state.boards.every((b) => b.revealedCount >= b.totalStages);
+  const step = myTarget?.revealedCount ?? 1;
+  const total = myTarget?.totalStages ?? 5;
+
+  const boardInfo = (b: BoardPublic) => {
+    const mine = b === myOwn;
+    return {
+      color: (mine ? "mint" : "peach") as "mint" | "peach",
+      role: mine
+        ? finished
+          ? `${opponent?.name ?? "Rakip"} ${b.solvedBy ? "kelimeni bildi" : "kelimeni bilemedi"}`
+          : `${opponent?.name ?? "Rakip"} senin kelimeni tahmin ediyor`
+        : finished
+          ? b.solvedBy
+            ? "Rakibinin kelimesini bildin"
+            : "Rakibinin kelimesi"
+        : b.ownerId === "ai"
+          ? "AI'ın kelimesini tahmin ediyorsun"
+          : "Rakibinin kelimesini tahmin et",
+      knownWord: mine ? p.myWord : null,
+      win: finished
+        ? mine
+          ? opponent && state.winnerIds.includes(opponent.id)
+            ? "Bildi!"
+            : null
+          : p.iWon
+            ? "Bildin!"
+            : null
+        : null,
+    };
+  };
+
+  const placeholder = p.canGuess
+    ? "Tahminini yaz…"
+    : p.roundOpen
+      ? "Hakkın bitti, yeni parçayı bekle…"
+      : state.phase === "generating"
+        ? "Çizim hazırlanıyor…"
+        : myTarget?.solvedBy
+          ? "Bildin! Rakibi bekle…"
+          : "Tur bitti";
+
+  const ruleText =
+    p.feedback ??
+    (p.roundOpen
+      ? p.guessesLeft > 0
+        ? `Bu adımda ${p.guessesLeft} hakkın var`
+        : "Yeni parça gelince hakkın yenilenir"
+      : (p.error ?? state.log.at(-1) ?? ""));
+
+  const standings = [...state.players].sort((a, b) => b.score - a.score);
+
+  return (
+    <div className={`m-screen m-round${p.keyboard ? " kb" : ""}`}>
+      <header className="m-top m-top-round">
+        <ScoreChip player={me} me />
+        <div className="m-center">
+          {state.phase === "revealing" ? (
+            <StepTimer until={state.nextRevealAt} label={allDone ? "Son süre" : `Adım ${step}/${total}`} />
+          ) : (
+            <span className="pill m-pill">{finished ? `Tur ${Math.max(1, state.round)} bitti` : "Çiziliyor…"}</span>
+          )}
+        </div>
+        {state.mode === "duel" ? <ScoreChip player={opponent} /> : <span className="pill m-pill">Tur {Math.max(1, state.round)}</span>}
+        <MuteButton muted={p.muted} toggle={p.toggleMute} />
+      </header>
+
+      <div className="m-stage">
+        {big && <BigBoard key={big.id} board={big} {...boardInfo(big)} />}
+        {small && !p.keyboard && (
+          <MiniBoard board={small} {...boardInfo(small)} onOpen={() => setFocus(small === myOwn ? "own" : "target")} />
+        )}
+        {!small && state.mode === "party" && !p.keyboard && (
+          <div className="m-party-scores">
+            {standings.slice(0, 6).map((pl) => (
+              <span key={pl.id} className="pill m-pill">
+                <Avatar seed={pl.id} size={20} me={pl.id === p.playerId} />
+                <span className="ellipsis">{pl.name}</span> {pl.score}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {finished ? (
+        <section className="chunk m-result">
+          <div className="m-result-title disp">{p.resultText}</div>
+          <div className="m-standings">
+            {standings.slice(0, 4).map((pl, i) => (
+              <div key={pl.id} className="m-stand">
+                <span className="m-rank">{i + 1}</span>
+                <Avatar seed={pl.id} size={26} me={pl.id === p.playerId} />
+                <span className="ellipsis">
+                  {pl.name}
+                  {pl.id === p.playerId && " (sen)"}
+                </span>
+                <b>{pl.score}</b>
+              </div>
+            ))}
+          </div>
+          {p.isHost ? (
+            <button className="btn m-wide" onClick={p.onNextRound}>
+              Yeni tur
+            </button>
+          ) : (
+            <p className="m-wait disp">{p.hostName} yeni turu başlatacak</p>
+          )}
+        </section>
+      ) : (
+        <section className="chunk m-controls">
+          {myTarget?.hintText && (
+            <div className="hint-bubble m-hint">
+              {myTarget.audioUrl && (
+                <>
+                  <audio ref={audio} src={myTarget.audioUrl} autoPlay />
+                  <button className="btn sm" onClick={() => audio.current?.play()}>
+                    Dinle
+                  </button>
+                </>
+              )}
+              <span>İpucu: {myTarget.hintText}</span>
+            </div>
+          )}
+          <form
+            className="m-guess"
+            onSubmit={(e) => {
+              e.preventDefault();
+              p.submitGuess();
+              // keep the keyboard up for the next try
+              input.current?.focus();
+            }}
+          >
+            <input
+              ref={input}
+              className="input grow"
+              value={p.guess}
+              onChange={(e) => p.setGuess(e.target.value)}
+              placeholder={placeholder}
+              disabled={!p.canGuess}
+              maxLength={64}
+              enterKeyHint="send"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+            <button className="btn mint" type="submit" disabled={!p.canGuess || !p.guess.trim()}>
+              Gönder
+            </button>
+          </form>
+          <div className="guess-rule m-rule">
+            <span className="rule-pips" aria-label={`${p.guessesLeft} tahmin hakkı`}>
+              {Array.from({ length: p.guessesMax }, (_, i) => (
+                <span key={i} className={i < p.guessesLeft ? "gpip on" : "gpip"} />
+              ))}
+            </span>
+            <span className="ellipsis">{ruleText}</span>
+          </div>
+          {!p.keyboard && (
+            <div className="m-jokers">
+              <JokerCard
+                kind="doubleGuess"
+                color="sky"
+                icon={<IconDouble />}
+                title="Çift tahmin"
+                desc="+1 hak"
+                status={me?.jokers.doubleGuess}
+                disabled={!p.roundOpen}
+                onUse={() => p.playJoker("doubleGuess")}
+              />
+              <JokerCard
+                kind="animate"
+                icon={<IconPlay />}
+                title="Canlandır"
+                desc="Video"
+                status={me?.jokers.animate}
+                disabled={!p.roundOpen}
+                onUse={() => p.playJoker("animate")}
+              />
+              <JokerCard
+                kind="audioHint"
+                icon={<IconSound />}
+                title="Sesli ipucu"
+                desc="AI ipucu"
+                status={me?.jokers.audioHint}
+                disabled={!p.roundOpen}
+                onUse={() => p.playJoker("audioHint")}
+              />
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function ScoreChip({ player, me = false }: { player: PlayerPublic | undefined; me?: boolean }) {
+  return (
+    <div className={`m-score${me ? " me" : ""}`}>
+      <Avatar seed={player?.id ?? "ai"} size={30} me={me} />
+      <span className="m-score-col">
+        <span className="m-score-name ellipsis">{me ? "Sen" : (player?.name ?? "Rakip")}</span>
+        <b>{player?.score ?? 0}</b>
+      </span>
+    </div>
+  );
+}
+
+interface BoardInfo {
+  board: BoardPublic;
+  color: "peach" | "mint";
+  role: string;
+  knownWord: string | null;
+  win: string | null;
+}
+
+/** Large notebook page with step pips, letter tiles and the latest guesses. */
+function BigBoard({ board, color, role, knownWord, win }: BoardInfo) {
+  const current = board.stages[board.stages.length - 1];
+  const [flashKey, setFlashKey] = useState(0);
+  const seen = useRef(board.revealedCount);
+  useEffect(() => {
+    if (board.revealedCount > seen.current && board.revealedCount > 1 && !board.word) setFlashKey((k) => k + 1);
+    seen.current = board.revealedCount;
+  }, [board.revealedCount, board.word]);
+  const letters = board.wordPattern.reduce((a, b) => a + b, 0) + board.wordPattern.length - 1;
+  return (
+    <section className={`chunk m-board ${color}`}>
+      <div className="m-board-head">
+        <span className="m-role ellipsis">{role}</span>
+        <span className="m-steps">
+          {Array.from({ length: board.totalStages }, (_, i) => (
+            <span key={i} className={i < board.revealedCount ? "pip on" : "pip"} />
+          ))}
+        </span>
+      </div>
+      <div className={flashKey ? "pad m-pad flash" : "pad m-pad"} key={flashKey}>
+        <div className="pad-art">
+          {current?.imageUrl ? (
+            <img src={current.imageUrl} alt="AI çizimi" />
+          ) : (
+            <DrawingLoader ready={board.readyCount} total={board.totalStages} />
+          )}
+        </div>
+        {win && (
+          <div className="win-layer">
+            <div className="badge-win">{win}</div>
+          </div>
+        )}
+      </div>
+      <div className="m-tiles" style={{ "--n": letters } as React.CSSProperties}>
+        <LetterTiles pattern={board.wordPattern} word={board.word ?? knownWord} open={!!board.word} />
+      </div>
+      {board.guesses.length > 0 && (
+        <div className="chips m-chips">
+          {board.guesses.slice(-5).map((g, i) => (
+            <span key={`${board.guesses.length - 5 + i}-${g.text}`} className="chip">
+              {g.text}
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Compact card for the other drawing; tap to make it the big one. */
+function MiniBoard({ board, color, role, knownWord, win, onOpen }: BoardInfo & { onOpen: () => void }) {
+  const current = board.stages[board.stages.length - 1];
+  const last = board.guesses.slice(-3);
+  return (
+    <button className={`chunk m-mini ${color}`} onClick={onOpen} aria-label={`${role}: büyüt`}>
+      <span className="m-thumb">
+        {current?.imageUrl ? <img src={current.imageUrl} alt="" /> : <span className="m-thumb-wait">…</span>}
+      </span>
+      <span className="m-mini-text">
+        <span className="m-mini-role ellipsis">{win ?? role}</span>
+        <span className="m-mini-line ellipsis">
+          {board.word
+            ? `Kelime: ${board.word}`
+            : knownWord && color === "mint"
+              ? last.length
+                ? last.map((g) => g.text).join(" · ")
+                : `Kelimen: ${knownWord}`
+              : last.length
+                ? last.map((g) => g.text).join(" · ")
+                : "Henüz tahmin yok"}
+        </span>
+      </span>
+      <span className="m-mini-step">
+        {board.revealedCount}/{board.totalStages}
+        <small>büyüt</small>
+      </span>
+    </button>
+  );
+}

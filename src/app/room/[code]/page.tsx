@@ -12,6 +12,8 @@ import { IconClock, IconCrown, IconDouble, IconMute, IconSound } from "@/compone
 import { SettingsPanel } from "@/components/SettingsPanel";
 import type { JokerType } from "@/shared/types";
 import { JokerCard } from "@/components/JokerCard";
+import { MobileRoom } from "@/components/mobile/MobileRoom";
+import { useIsMobile } from "@/lib/useMobile";
 
 const PHASE_LABELS: Record<RoundPhase, string> = {
   lobby: "Lobi",
@@ -39,6 +41,7 @@ export default function RoomPage() {
   const [guess, setGuess] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const guessInput = useRef<HTMLInputElement>(null);
+  const isMobile = useIsMobile();
 
   // Remember my secret word in this tab so a refresh still shows it on my tiles.
   const wordKey = `word:${code}`;
@@ -242,6 +245,21 @@ export default function RoomPage() {
         : state.winnerIds.length
           ? `Kazanan: ${state.players.find((p) => p.id === state.winnerIds[0])?.name ?? ""}`
           : "Kimse bilemedi";
+
+  if (isMobile)
+    return (
+      <MobileRoom
+        {...{ state, playerId, me, opponent, isHost, hostName, joinUrl, baseUrl, canStart, waitingForOpponent, error, muted }}
+        {...{ myWord, suggestions, loadingWords, customWord, setCustomWord, suggest, pick }}
+        {...{ myTarget, myOwn, roundOpen, canGuess, guessesLeft, guessesMax, iWon, resultText, guess, setGuess, submitGuess, playJoker, feedback }}
+        toggleMute={() => {
+          setMuted(!muted);
+          setMutedState(!muted);
+        }}
+        onStart={() => socket.emit("round:start")}
+        onNextRound={() => socket.emit("round:next")}
+      />
+    );
 
   const topbar = (
     <header className="topbar">

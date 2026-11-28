@@ -1,0 +1,55 @@
+"use client";
+import type { BoardPublic, JokerType, PlayerPublic, RoomState } from "@/shared/types";
+import { useVisualViewport } from "@/lib/useMobile";
+import { MobileLobby } from "./MobileLobby";
+import { MobileRound } from "./MobileRound";
+
+/** Everything the room page already knows, handed to the phone layout. */
+export interface MobileRoomProps {
+  state: RoomState;
+  playerId: string | undefined;
+  me: PlayerPublic | undefined;
+  opponent: PlayerPublic | undefined;
+  isHost: boolean;
+  hostName: string;
+  joinUrl: string;
+  baseUrl: string;
+  canStart: boolean;
+  waitingForOpponent: boolean;
+  error: string | null;
+  muted: boolean;
+  toggleMute: () => void;
+  onStart: () => void;
+  onNextRound: () => void;
+  // word pick
+  myWord: string | null;
+  suggestions: string[];
+  loadingWords: boolean;
+  customWord: string;
+  setCustomWord: (v: string) => void;
+  suggest: () => void;
+  pick: (w: string) => void;
+  // round
+  myTarget: BoardPublic | undefined;
+  myOwn: BoardPublic | undefined;
+  roundOpen: boolean;
+  canGuess: boolean;
+  guessesLeft: number;
+  guessesMax: number;
+  iWon: boolean;
+  resultText: string | null;
+  guess: string;
+  setGuess: (v: string) => void;
+  submitGuess: () => void;
+  playJoker: (j: JokerType) => void;
+  feedback: string | null;
+  /** Optional extra lobby content (e.g. host settings panel). */
+  lobbyExtra?: React.ReactNode;
+}
+
+/** Dedicated phone layout for the room: same data and actions as desktop, different screens. */
+export function MobileRoom(props: MobileRoomProps) {
+  const keyboard = useVisualViewport();
+  const inRound = ["generating", "revealing", "finished"].includes(props.state.phase);
+  return inRound ? <MobileRound {...props} keyboard={keyboard} /> : <MobileLobby {...props} />;
+}
