@@ -10,6 +10,7 @@
  *   party: 1 AI board, everyone guesses, earlier correct guesses score more
  */
 import { nanoid } from "nanoid";
+import { GUESSES_PER_STEP, type JokerStatus } from "../shared/types";
 import type { BoardPublic, GameMode, GuessResult, JokerType, RoundPhase } from "../shared/types";
 import * as falApi from "./fal";
 import { DrawingJob } from "./drawing-job";
@@ -35,6 +36,8 @@ interface Board {
   guesses: { playerId: string; text: string }[];
   solvedBy: string[]; // party mode: several players can solve
   videoUrl?: string;
+  videoStep?: number;
+  hintText?: string;
   audioUrl?: string;
 }
 
@@ -66,8 +69,9 @@ export class RoundEngine {
 
   private boards: Board[] = [];
   private timer: NodeJS.Timeout | null = null;
-  private doubleGuessArmed = new Set<string>(); // playerId
-  private usedJokers = new Map<string, Set<JokerType>>();
+  /** playerId -> guesses used / extra guesses on a given step. */
+  private stepGuesses = new Map<string, { step: number; used: number; extra: number }>();
+  private jokerState = new Map<string, Record<JokerType, JokerStatus>>();
   private disposed = false;
   private unsubscribers: (() => void)[] = [];
 
@@ -135,74 +139,106 @@ export class RoundEngine {
     this.timer = setTimeout(fn, ms);
   }
 
+  private stepEntry(playerId: string, step: number) {
+    let e = this.stepGuesses.get(playerId);
+    if (!e || e.step !== step) {
+      e = { step, used: 0, extra: 0 };
+      this.stepGuesses.set(playerId, e);
+    }
+    return e;
+  }
+
+  /** Guess budget on the current step of the board this player guesses. */
+  guessBudget(playerId: string): { left: number; max: number } {
+    const board = this.boards.find((b) => b.guesserIds.includes(playerId));
+    if (!board || this.phase !== "revealing" || board.solvedBy.includes(playerId)) return { left: 0, max: GUESSES_PER_STEP };
+    const e = this.stepEntry(playerId, board.revealedCount);
+    const max = GUESSES_PER_STEP + e.extra;
+    return { left: Math.max(0, max - e.used), max };
+  }
+
   guess(playerId: string, boardId: string, raw: string): GuessResult {
-    const guess = raw.slice(0, 64);
+    const guess = raw.trim().slice(0, 64);
     const board = this.boards.find((b) => b.id === boardId);
     const base = { boardId, guess };
-    if (!board || this.phase !== "revealing") return { ...base, correct: false };
+    if (!board || this.phase !== "revealing") return { ...base, correct: false, rejected: "notRevealing" };
     if (!board.guesserIds.includes(playerId) || board.solvedBy.includes(playerId)) {
-      return { ...base, correct: false };
+      return { ...base, correct: false, rejected: "notYourBoard" };
     }
+    // One guess per drawing step (two with the Çift tahmin joker).
+    const e = this.stepEntry(playerId, board.revealedCount);
+    if (e.used >= GUESSES_PER_STEP + e.extra) return { ...base, correct: false, rejected: "noGuessesLeft", guessesLeft: 0 };
+    e.used++;
+    const guessesLeft = GUESSES_PER_STEP + e.extra - e.used;
 
     const correct = normalizeGuess(guess) === normalizeGuess(board.word);
     if (!correct) {
-      board.guesses = [...board.guesses.slice(-19), { playerId, text: guess.trim() }];
+      board.guesses = [...board.guesses.slice(-19), { playerId, text: guess }];
       this.cb.onChange();
-      if (this.doubleGuessArmed.has(playerId)) {
-        this.doubleGuessArmed.delete(playerId);
-        this.cb.onLog("Çift tahmin jokeri bir yanlışı affetti.");
-      }
-      // TODO: penalties / guess cooldown for wrong answers
-      return { ...base, correct: false };
+      return { ...base, correct: false, guessesLeft };
     }
 
     board.solvedBy.push(playerId);
     // Earlier stage => more points: stage 1 = 400, 2 = 300, 3 = 200, later = 100.
     const stagePoints = Math.max(100, 500 - 100 * Math.max(1, board.revealedCount));
+    this.cb.onScore(playerId, stagePoints);
     if (this.mode === "duel") {
-      this.cb.onScore(playerId, stagePoints);
       this.winnerIds = [playerId];
       this.finish();
     } else {
-      // Party: earlier stage => more points.
-      this.cb.onScore(playerId, stagePoints);
       if (board.guesserIds.every((id) => board.solvedBy.includes(id))) this.finish();
       else this.cb.onChange();
     }
-    return { ...base, correct: true };
+    return { ...base, correct: true, guessesLeft };
+  }
+
+  jokers(playerId: string): Record<JokerType, JokerStatus> {
+    let st = this.jokerState.get(playerId);
+    if (!st) {
+      st = { doubleGuess: "ready", animate: "ready", audioHint: "ready" };
+      this.jokerState.set(playerId, st);
+    }
+    return st;
   }
 
   async useJoker(playerId: string, boardId: string, joker: JokerType): Promise<void> {
-    const used = this.usedJokers.get(playerId) ?? new Set<JokerType>();
-    if (used.has(joker) || this.phase !== "revealing") return;
+    const st = this.jokers(playerId);
+    if (st[joker] !== "ready" || this.phase !== "revealing") return;
     const board = this.boards.find((b) => b.id === boardId);
-    if (!board || !board.guesserIds.includes(playerId)) return;
-    used.add(joker);
-    this.usedJokers.set(playerId, used);
+    if (!board || !board.guesserIds.includes(playerId) || board.solvedBy.includes(playerId)) return;
     const label = JOKER_NAMES[joker];
-    if (joker !== "doubleGuess") this.cb.onLog(`${label} jokeri hazırlanıyor…`);
-    this.cb.onChange();
 
-    switch (joker) {
-      case "doubleGuess":
-        this.doubleGuessArmed.add(playerId);
-        break;
-      case "animate": {
-        const current = board.job.stages[board.revealedCount - 1]?.imageUrl;
-        if (current) board.videoUrl = (await falApi.animate(current)) ?? undefined;
-        break;
-      }
-      case "audioHint":
-        board.audioUrl = (await falApi.audioHint(board.word)) ?? undefined;
-        break;
+    if (joker === "doubleGuess") {
+      // +1 guess on the step you're on right now.
+      this.stepEntry(playerId, board.revealedCount).extra += 1;
+      st.doubleGuess = "used";
+      this.cb.onLog(`${label}: bu adımda bir tahmin hakkın daha var.`);
+      return;
     }
-    const noEffect = joker !== "doubleGuess" && falApi.MOCK_MODE;
-    this.cb.onLog(`${label} jokeri kullanıldı${noEffect ? " (mock modda etkisi yok)" : ""}.`);
-  }
 
-  jokersLeft(playerId: string): JokerType[] {
-    const used = this.usedJokers.get(playerId) ?? new Set();
-    return (["doubleGuess", "animate", "audioHint"] as JokerType[]).filter((j) => !used.has(j));
+    st[joker] = "working";
+    this.cb.onLog(`${label} hazırlanıyor…`);
+    try {
+      if (joker === "animate") {
+        const step = board.revealedCount;
+        const current = board.job.stages[step - 1]?.imageUrl;
+        if (!current) throw new Error("Henüz çizim yok");
+        const url = await falApi.animate(current);
+        if (!url) throw new Error("mock modda video yok");
+        board.videoUrl = url;
+        board.videoStep = step;
+      } else {
+        const hint = await falApi.audioHint(board.word);
+        board.hintText = hint.text;
+        board.audioUrl = hint.audioUrl ?? undefined;
+      }
+      st[joker] = "used";
+      this.cb.onLog(`${label} hazır!`);
+    } catch (err) {
+      console.warn(`[joker] ${joker}:`, (err as Error).message);
+      st[joker] = "failed";
+      this.cb.onLog(`${label} çalışmadı: ${(err as Error).message}`);
+    }
   }
 
   private finish(): void {
@@ -240,6 +276,8 @@ export class RoundEngine {
       word: finished ? b.word : undefined,
       solvedBy: b.solvedBy[0],
       videoUrl: b.videoUrl,
+      videoStep: b.videoStep,
+      hintText: b.hintText,
       audioUrl: b.audioUrl,
     }));
   }

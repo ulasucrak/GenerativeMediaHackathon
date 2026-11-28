@@ -195,3 +195,31 @@ p { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* guess rules + joker states */
+.guess-box { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.guess-rule { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); min-height: 18px; }
+.rule-pips { display: inline-flex; gap: 4px; flex: none; }
+.gpip { width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--ink); background: var(--paper); }
+.gpip.on { background: var(--mint); }
+.joker { height: 64px; flex-direction: row; text-align: left; }
+.joker-text { display: flex; flex-direction: column; line-height: 1.15; }
+.joker-text small { font-family: var(--ui); font-weight: 400; font-size: 12px; color: var(--ink); opacity: 0.8; }
+.joker.working { background: var(--butter); animation: pulse 1s ease-in-out infinite; }
+.joker.working:disabled { background: var(--butter); color: var(--ink); transform: none; box-shadow: 0 5px 0 var(--ink); }
+.joker.failed:disabled small { color: #b4233c; opacity: 1; }
+@keyframes pulse { 50% { opacity: 0.7; } }
+
+/* joker results inside a lane */
+.hint-bubble {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; padding: 4px 8px;
+  font-family: var(--disp); font-weight: 600; font-size: 15px; color: var(--ink);
+}
+.hint-bubble button { flex: none; height: 30px; padding: 0 10px; font-size: 14px; border-radius: 10px; box-shadow: 0 3px 0 var(--ink); }
+.pad-tag {
+  position: absolute; top: 28px; right: 8px; font-family: var(--disp); font-weight: 600; font-size: 13px; color: var(--ink);
+  background: var(--lilac); border: 2px solid var(--ink); border-radius: 999px; padding: 2px 10px;
+}
+.rules { margin-top: auto; display: flex; flex-direction: column; gap: 2px; font-size: 14px; background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; padding: 10px 12px; }
+.pip-video { position: absolute; right: 8px; bottom: 34px; width: 28%; aspect-ratio: 1; object-fit: contain; background: #fff; border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 4px 0 var(--ink); }

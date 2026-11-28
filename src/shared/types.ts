@@ -6,9 +6,14 @@
 export type GameMode = "duel" | "party";
 
 export type JokerType =
-  | "doubleGuess" // pure rule: next wrong guess doesn't count
+  | "doubleGuess" // pure rule: +1 guess on the current drawing step
   | "animate" // fal: turn current drawing into a short video
-  | "audioHint"; // fal: spoken hint about the word
+  | "audioHint"; // fal: spoken + written hint about the word
+
+export type JokerStatus = "ready" | "working" | "active" | "used" | "failed";
+
+/** Guesses allowed per drawing step (the "Çift tahmin" joker adds one). */
+export const GUESSES_PER_STEP = 1;
 
 export interface PlayerPublic {
   id: string;
@@ -17,7 +22,12 @@ export interface PlayerPublic {
   score: number;
   /** Whether the player has locked in a secret word this round. */
   hasPickedWord: boolean;
-  jokersLeft: JokerType[];
+  /** Per joker: ready to use, being prepared, in effect, used up, or failed. */
+  jokers: Record<JokerType, JokerStatus>;
+  /** Guesses left on the current drawing step of the board this player guesses. */
+  guessesLeft: number;
+  /** Guesses allowed on the current step (1, or 2 with Çift tahmin). */
+  guessesMax: number;
 }
 
 export type RoundPhase =
@@ -54,7 +64,10 @@ export interface BoardPublic {
   /** Only present once the round is finished. */
   word?: string;
   solvedBy?: string;
+  /** Animate joker result; only meaningful while revealedCount === videoStep. */
   videoUrl?: string;
+  videoStep?: number;
+  hintText?: string;
   audioUrl?: string;
 }
 
@@ -76,6 +89,9 @@ export interface GuessResult {
   correct: boolean;
   boardId: string;
   guess: string;
+  /** Why the guess wasn't counted, if it wasn't. */
+  rejected?: "noGuessesLeft" | "notRevealing" | "notYourBoard";
+  guessesLeft?: number;
 }
 
 /* -------------------------- socket.io contracts -------------------------- */

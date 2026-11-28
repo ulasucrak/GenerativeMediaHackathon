@@ -9,6 +9,7 @@ import { Avatar } from "@/components/Avatar";
 import { TimerRing } from "@/components/TimerRing";
 import { IconCrown, IconDouble, IconPlay, IconSound } from "@/components/Icons";
 import type { JokerType } from "@/shared/types";
+import { JokerCard } from "@/components/JokerCard";
 
 const PHASE_LABELS: Record<RoundPhase, string> = {
   lobby: "Lobi",
@@ -98,6 +99,13 @@ export default function RoomPage() {
     if (phase === "revealing") guessInput.current?.focus();
   }, [phase]);
 
+  // A new drawing step renews the guess, so clear the old feedback and refocus.
+  const targetStep = state?.boards.find((b) => !!playerId && b.guesserIds.includes(playerId))?.revealedCount;
+  useEffect(() => {
+    setFeedback(null);
+    guessInput.current?.focus();
+  }, [targetStep]);
+
   if (needsName) {
     const submitName = () => {
       if (!name.trim()) return;
@@ -165,7 +173,11 @@ export default function RoomPage() {
   // The board I guess goes left (peach), the board drawn from my word goes right (mint).
   const myTarget = state.boards.find((b) => !!playerId && b.guesserIds.includes(playerId));
   const myOwn = state.boards.find((b) => b.ownerId === playerId);
-  const canGuess = state.phase === "revealing" && !!myTarget && !myTarget.solvedBy;
+  const roundOpen = state.phase === "revealing" && !!myTarget && !myTarget.solvedBy;
+  const guessesLeft = me?.guessesLeft ?? 0;
+  const guessesMax = me?.guessesMax ?? 1;
+  const canGuess = roundOpen && guessesLeft > 0;
+  const jokers = me?.jokers;
   const iWon = state.winnerIds.includes(playerId ?? "");
 
   const submitGuess = () => {
@@ -173,10 +185,27 @@ export default function RoomPage() {
     if (!g || !myTarget) return;
     setGuess("");
     socket.emit("round:guess", { boardId: myTarget.id, guess: g }, (r) =>
-      setFeedback(r.correct ? "Bildin!" : `“${g}” değil`),
+      setFeedback(
+        r.correct
+          ? "Bildin!"
+          : r.rejected === "noGuessesLeft"
+            ? "Bu adımda hakkın bitti, yeni çizimi bekle"
+            : r.rejected
+              ? "Şu an tahmin yapılamıyor"
+              : r.guessesLeft
+                ? `“${g}” değil, bir hakkın daha var`
+                : `“${g}” değil. Yeni parça gelince tekrar dene`,
+      ),
     );
   };
-  const playJoker = (joker: JokerType) => myTarget && socket.emit("round:joker", { boardId: myTarget.id, joker });
+  const playJoker = (joker: JokerType) => {
+    if (!myTarget) return;
+    socket.emit("round:joker", { boardId: myTarget.id, joker });
+    if (joker === "doubleGuess") {
+      setFeedback("Çift tahmin: bu adımda bir hakkın daha var");
+      setTimeout(() => guessInput.current?.focus(), 100);
+    }
+  };
 
   const resultText =
     state.phase !== "finished"
@@ -265,6 +294,12 @@ export default function RoomPage() {
                   Kelimen: {myWord} <span className="muted">(değiştirebilirsin)</span>
                 </p>
               )}
+              <div className="rules">
+                <strong className="disp">Nasıl oynanır?</strong>
+                <span>AI kelimeyi parça parça çizer, her yeni parçada 1 tahmin hakkın olur.</span>
+                <span>Erken bilen daha çok puan alır: 400, 300, 200, 100.</span>
+                <span>Her jokeri turda bir kez kullanabilirsin.</span>
+              </div>
             </div>
           ) : (
             <div className="chunk card peach">
@@ -330,6 +365,7 @@ export default function RoomPage() {
             isMe
             role={myTarget.ownerId === "ai" ? "AI'ın kelimesini tahmin ediyorsun" : "Rakibinin kelimesini tahmin ediyorsun"}
             guessesLabel="Tahminlerin"
+            showJokerResults
             winText={state.phase === "finished" && iWon ? "Bildin!" : null}
           />
         )}
@@ -349,31 +385,75 @@ export default function RoomPage() {
       </section>
 
       <footer className="controls chunk">
-        <input
-          className="input"
-          value={guess}
-          onChange={(e) => setGuess(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && submitGuess()}
-          placeholder={canGuess ? "Tahminini yaz…" : state.phase === "generating" ? "Çizim hazırlanıyor…" : "Tur bitti"}
-          disabled={!canGuess}
-          ref={guessInput}
-          maxLength={64}
+        <div className="guess-box">
+          <div className="row">
+            <input
+              className="input grow"
+              value={guess}
+              onChange={(e) => setGuess(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && submitGuess()}
+              placeholder={
+                canGuess
+                  ? "Tahminini yaz…"
+                  : roundOpen
+                    ? "Hakkın bitti, yeni çizimi bekle…"
+                    : state.phase === "generating"
+                      ? "Çizim hazırlanıyor…"
+                      : "Tur bitti"
+              }
+              disabled={!canGuess}
+              ref={guessInput}
+              maxLength={64}
+            />
+            <button className="btn mint" onClick={submitGuess} disabled={!canGuess}>
+              Gönder
+            </button>
+          </div>
+          <div className="guess-rule">
+            <span className="rule-pips" aria-label={`${guessesLeft} tahmin hakkı`}>
+              {Array.from({ length: guessesMax }, (_, i) => (
+                <span key={i} className={i < guessesLeft ? "gpip on" : "gpip"} />
+              ))}
+            </span>
+            <span className="ellipsis">
+              {feedback && state.phase !== "lobby"
+                ? feedback
+                : roundOpen
+                  ? guessesLeft > 0
+                    ? `Bu çizim adımında ${guessesLeft} tahmin hakkın var. Yeni parça gelince hakkın yenilenir.`
+                    : "Bu adımdaki hakkını kullandın. Yeni parça gelince tekrar tahmin edebilirsin."
+                  : (lastLog ?? "")}
+            </span>
+          </div>
+        </div>
+        <JokerCard
+          kind="doubleGuess"
+          color="sky"
+          icon={<IconDouble />}
+          title="Çift tahmin"
+          desc="Bu adımda +1 hak"
+          status={jokers?.doubleGuess}
+          disabled={!roundOpen}
+          onUse={() => playJoker("doubleGuess")}
         />
-        <button className="btn mint" onClick={submitGuess} disabled={!canGuess}>
-          Gönder
-        </button>
-        <button className="joker sky" disabled={!canGuess || !me?.jokersLeft.includes("doubleGuess")} onClick={() => playJoker("doubleGuess")}>
-          <IconDouble /> Çift tahmin
-        </button>
-        <button className="joker" disabled={!canGuess || !me?.jokersLeft.includes("animate")} onClick={() => playJoker("animate")}>
-          <IconPlay /> Canlandır
-        </button>
-        <button className="joker" disabled={!canGuess || !me?.jokersLeft.includes("audioHint")} onClick={() => playJoker("audioHint")}>
-          <IconSound /> Sesli ipucu
-        </button>
-        <span className="feedback ellipsis" style={{ maxWidth: 220 }} title={lastLog ?? ""}>
-          {feedback ?? lastLog}
-        </span>
+        <JokerCard
+          kind="animate"
+          icon={<IconPlay />}
+          title="Canlandır"
+          desc="Video, 1-2 dk sürer"
+          status={jokers?.animate}
+          disabled={!roundOpen}
+          onUse={() => playJoker("animate")}
+        />
+        <JokerCard
+          kind="audioHint"
+          icon={<IconSound />}
+          title="Sesli ipucu"
+          desc="AI ipucu söyler"
+          status={jokers?.audioHint}
+          disabled={!roundOpen}
+          onUse={() => playJoker("audioHint")}
+        />
       </footer>
     </div>
   );

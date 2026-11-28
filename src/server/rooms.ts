@@ -3,7 +3,7 @@
  * TODO: move to Redis if we ever need more than one instance.
  */
 import { customAlphabet, nanoid } from "nanoid";
-import type { GameMode, RoomState } from "../shared/types";
+import { GUESSES_PER_STEP, type GameMode, type RoomState } from "../shared/types";
 import { RoundEngine, STAGES_PER_WORD, type BoardSpec } from "./round-engine";
 import { DrawingJob } from "./drawing-job";
 import * as falApi from "./fal";
@@ -126,7 +126,9 @@ export class Room {
         connected: p.socketId !== null,
         score: p.score,
         hasPickedWord: !!p.pickedWord,
-        jokersLeft: e ? e.jokersLeft(p.id) : ["doubleGuess", "animate", "audioHint"],
+        jokers: e ? e.jokers(p.id) : { doubleGuess: "ready", animate: "ready", audioHint: "ready" },
+        guessesLeft: e ? e.guessBudget(p.id).left : 0,
+        guessesMax: e ? e.guessBudget(p.id).max : GUESSES_PER_STEP,
       })),
       boards: e ? e.publicBoards() : [],
       winnerIds: e?.winnerIds ?? [],

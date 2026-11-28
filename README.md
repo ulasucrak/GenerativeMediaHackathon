@@ -54,6 +54,7 @@ src/
   server/
     fal.ts                 fal çağrıları: kelime önerisi, parçalara bölme, çizim, edit, video, ses (+ mock)
     drawing-job.ts         Bir kelimenin çizim zincirini arka planda üretir (tur öncesi başlayabilir)
+    stroke-guard.ts        Önceki çizginin değişmediğini kontrol eder, eski çizgileri yeni karenin üstüne kilitler
     assets/                İlk aşama için boş beyaz tuval
     round-engine.ts        Tur motoru: board'lar, senkron aşama açma, tahmin, puan, jokerler
     rooms.ts               Bellek içi oda yönetimi, oyuncular, tur başlatma
@@ -73,6 +74,26 @@ src/
 3. `generating` → 1. aşamalar hazır olana kadar beklenir. Düelloda çizim zinciri oyuncu kelimesini seçtiği anda arka planda başlar (`drawing-job.ts`), böylece tur başlayınca ilk çizim genelde hazırdır
 4. `revealing` → her `REVEAL_INTERVAL_MS`'de tüm board'larda bir aşama açılır, arka planda sonraki aşamalar üretilir
 5. `finished` → doğru tahmin geldiğinde ya da aşamalar bitince kelimeler açıklanır
+
+## Çizgi koruması (stroke guard)
+
+Her yeni aşamada model önceki resmi bozmasın diye `src/server/stroke-guard.ts`:
+
+1. **Kontrol:** önceki karedeki her mürekkep pikseli yeni karede (3 px toleransla) hâlâ var mı diye bakar. %90'ın altındaysa ya da yeni hiçbir şey eklenmediyse kare reddedilir.
+2. **Tekrar dene / yedek model:** reddedilen kare için aynı model bir kez daha denenir, sonra `FAL_EDIT_FALLBACK_MODEL`.
+3. **Kilitleme:** gönderilen kare her zaman `min(önceki, yeni)` piksel karışımıdır. Eski çizgiler piksel piksel aynen kalır, model sadece ekleme yapabilir.
+
+```bash
+npm test                                   # çevrimdışı testler (koruma + tahmin kuralları)
+npm run test:live-guard -- kedi bisiklet   # gerçek fal ile, .logs/guard-test/ altına kareleri yazar
+```
+
+## Tahmin kuralları ve jokerler
+
+- Her çizim adımında **1 tahmin hakkı** var, yeni parça gelince yenilenir.
+- **Çift tahmin:** o adımda +1 hak.
+- **Sesli ipucu:** LLM Türkçe bir ipucu yazar, `minimax/speech-02-turbo` okur. Metin ekranda da görünür.
+- **Canlandır:** o anki çizimi kısa videoya çevirir. Video modelleri 1,5-3 dk sürüyor; video geç gelirse çizimin köşesinde küçük oynar.
 
 ## Ortam değişkenleri
 

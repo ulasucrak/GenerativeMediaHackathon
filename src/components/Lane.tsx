@@ -1,4 +1,6 @@
+"use client";
 /* eslint-disable @next/next/no-img-element */
+import { useRef } from "react";
 import type { BoardPublic, PlayerPublic } from "@/shared/types";
 import { Avatar } from "./Avatar";
 import { LetterTiles } from "./LetterTiles";
@@ -14,11 +16,18 @@ interface Props {
   knownWord?: string | null;
   guessesLabel: string;
   winText?: string | null;
+  /** Show animate/hint joker results (only on the lane of the drawing you guess). */
+  showJokerResults?: boolean;
 }
 
 /** One player's lane: header, AI notebook with step pips, letter tiles, guess chips. */
-export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel, winText }: Props) {
+export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel, winText, showJokerResults }: Props) {
   const current = board.stages[board.stages.length - 1];
+  const audio = useRef<HTMLAudioElement>(null);
+  // The animation belongs to the step it was made from; a new step shows the new drawing.
+  const showVideo = showJokerResults && board.videoUrl && board.videoStep === board.revealedCount && !board.word;
+  // Video often arrives a step or two later (it takes 1–3 min): show it small in the corner.
+  const pipVideo = showJokerResults && board.videoUrl && !showVideo;
   const finished = !!board.word;
   const holes = 9;
   return (
@@ -39,7 +48,7 @@ export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel
           ))}
         </div>
         <div className="pad-art">
-          {board.videoUrl ? (
+          {showVideo ? (
             <video src={board.videoUrl} autoPlay loop muted playsInline />
           ) : current?.imageUrl ? (
             <img src={current.imageUrl} alt="AI çizimi" />
@@ -60,13 +69,28 @@ export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel
             <div className="badge-win">{winText}</div>
           </div>
         )}
-        {board.audioUrl && <audio src={board.audioUrl} autoPlay />}
+        {showVideo && <span className="pad-tag">Canlandırıldı</span>}
+        {pipVideo && <video className="pip-video" src={board.videoUrl} autoPlay loop muted playsInline title={`Adım ${board.videoStep} canlandırıldı`} />}
       </div>
 
       <LetterTiles pattern={board.wordPattern} word={board.word ?? knownWord} open={finished} />
 
       <div className="chips">
-        <span className="who">{guessesLabel}</span>
+        {showJokerResults && board.hintText ? (
+          <span className="hint-bubble who" style={{ marginRight: "auto", flex: "0 1 auto" }}>
+            {board.audioUrl && (
+              <>
+                <audio ref={audio} src={board.audioUrl} autoPlay />
+                <button className="btn sm" onClick={() => audio.current?.play()} aria-label="İpucunu dinle">
+                  Dinle
+                </button>
+              </>
+            )}
+            <span className="ellipsis">İpucu: {board.hintText}</span>
+          </span>
+        ) : (
+          <span className="who">{guessesLabel}</span>
+        )}
         {board.guesses.slice(-8).map((g, i) => (
           <span key={`${board.guesses.length - 8 + i}-${g.text}`} className="chip">
             {g.text}

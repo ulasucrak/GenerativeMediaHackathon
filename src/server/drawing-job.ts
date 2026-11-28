@@ -55,7 +55,7 @@ export class DrawingJob {
       for (const stage of this.stages) {
         if (this.cancelled) return;
         stage.imageUrl = prev
-          ? await falApi.addPart(prev, stage.partLabel, stage.index + 1)
+          ? (await falApi.addPart(prev, stage.partLabel, stage.index + 1)).url
           : await falApi.drawFirstStage(stage.partLabel);
         prev = stage.imageUrl;
         this.emit();

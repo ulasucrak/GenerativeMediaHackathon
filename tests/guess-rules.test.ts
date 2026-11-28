@@ -1,0 +1,66 @@
+/** Guess budget + joker rules on the round engine (mock mode, no fal calls). */
+process.env.FAL_MOCK = "1";
+process.env.REVEAL_INTERVAL_MS = "60000"; // keep the round on step 1 during the test
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const { RoundEngine } = await import("../src/server/round-engine");
+
+async function duel() {
+  const e = new RoundEngine(
+    "duel",
+    [
+      { ownerId: "a", word: "kaktüs", guesserIds: ["b"] },
+      { ownerId: "b", word: "deniz feneri", guesserIds: ["a"] },
+    ],
+    { onChange: () => {}, onLog: () => {}, onScore: () => {} },
+  );
+  await e.start();
+  const [boardA, boardB] = e.publicBoards();
+  return { e, guessForA: boardB.id, guessForB: boardA.id };
+}
+
+test("one guess per drawing step", async () => {
+  const { e, guessForA } = await duel();
+  assert.deepEqual(e.guessBudget("a"), { left: 1, max: 1 });
+  const r1 = e.guess("a", guessForA, "araba");
+  assert.equal(r1.correct, false);
+  assert.equal(r1.guessesLeft, 0);
+  const r2 = e.guess("a", guessForA, "deniz feneri");
+  assert.equal(r2.rejected, "noGuessesLeft");
+  assert.equal(r2.correct, false);
+  e.dispose();
+});
+
+test("Çift tahmin gives one extra guess on the current step only", async () => {
+  const { e, guessForA } = await duel();
+  e.guess("a", guessForA, "araba");
+  await e.useJoker("a", guessForA, "doubleGuess");
+  assert.equal(e.jokers("a").doubleGuess, "used");
+  assert.deepEqual(e.guessBudget("a"), { left: 1, max: 2 });
+  const r = e.guess("a", guessForA, "Deniz Feneri!");
+  assert.equal(r.correct, true);
+  assert.equal(e.phase, "finished");
+  assert.deepEqual(e.winnerIds, ["a"]);
+  e.dispose();
+});
+
+test("jokers can be used once; animate/audio report status in mock mode", async () => {
+  const { e, guessForA } = await duel();
+  await e.useJoker("a", guessForA, "audioHint");
+  assert.equal(e.jokers("a").audioHint, "used");
+  const hint = e.publicBoards().find((b) => b.id === guessForA)!.hintText;
+  assert.ok(hint && hint.length > 0);
+  await e.useJoker("a", guessForA, "animate");
+  assert.equal(e.jokers("a").animate, "failed"); // no video in mock mode, surfaced as failed
+  await e.useJoker("a", guessForA, "audioHint"); // second use ignored
+  assert.equal(e.jokers("a").audioHint, "used");
+  e.dispose();
+});
+
+test("players can't guess their own board", async () => {
+  const { e, guessForB } = await duel();
+  assert.equal(e.guess("a", guessForB, "kaktüs").rejected, "notYourBoard");
+  e.dispose();
+});
