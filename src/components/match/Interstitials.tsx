@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PlayerPublic, RoomState } from "@/shared/types";
 import { Avatar } from "@/components/Avatar";
 import { phaseProgress, useNow } from "./useNow";
+import { EduInfo } from "@/components/edu/EduInfo";
 
 interface Props {
   state: RoomState;
@@ -17,6 +18,8 @@ interface Props {
   onNext: () => void;
   /** Leave the room and go back to the home page. */
   onLeave?: () => void;
+  /** Edu mode: back to the topic menu. */
+  onMenu?: () => void;
 }
 
 export function Interstitials(p: Props) {
@@ -79,7 +82,8 @@ function StepIntro({ state, playerId }: Props) {
   );
 }
 
-function Curtain({ state, playerId, isHost, onNext, onLeave }: Props) {
+function Curtain({ state, playerId, isHost, onNext, onLeave, onMenu }: Props) {
+  const edu = state.mode === "edu";
   const now = useNow(200);
   const m = state.match;
   // Match: the server decides when the curtain closes. Other modes: shortly after the round ends.
@@ -103,7 +107,9 @@ function Curtain({ state, playerId, isHost, onNext, onLeave }: Props) {
   const stepWord = "Adım";
   const sentence = winner
     ? `${winner.id === playerId ? "Sen" : winner.name}, ${stepWord} ${step}'${locSuffix(step)} bildi${winner.id === playerId ? "n" : ""}!`
-    : "Kimse bilemedi, berabere";
+    : edu
+      ? "Bu sefer olmadı. Doğru cevap aşağıda."
+      : "Kimse bilemedi, berabere";
   const title = matchEnd
     ? champ
       ? champ.id === playerId
@@ -113,7 +119,9 @@ function Curtain({ state, playerId, isHost, onNext, onLeave }: Props) {
     : m
       ? `Tur ${m.lastTur?.turNo ?? m.turNo} bitti`
       : winner?.id === playerId
-        ? "Kazandın!"
+        ? edu
+          ? "Bildin!"
+          : "Kazandın!"
         : "Tur bitti";
 
   return (
@@ -142,11 +150,12 @@ function Curtain({ state, playerId, isHost, onNext, onLeave }: Props) {
             <ul className="revealed">
               {state.boards.map((b) => (
                 <li key={b.id}>
-                  <span>{b.ownerId === "ai" ? "AI" : players.find((x) => x.id === b.ownerId)?.name}</span>
+                  <span>{b.ownerId === "ai" ? (edu ? "Kelime" : "AI") : players.find((x) => x.id === b.ownerId)?.name}</span>
                   <b>{b.word?.toLocaleUpperCase("tr")}</b>
                 </li>
               ))}
             </ul>
+            <EduInfo state={state} />
             {m?.phase === "turEnd" ? (
               <div className="next-bar">
                 <span className="timer-bar">
@@ -158,7 +167,7 @@ function Curtain({ state, playerId, isHost, onNext, onLeave }: Props) {
               <div className="row wrap" style={{ justifyContent: "center" }}>
                 {isHost ? (
                   <button className="btn" onClick={onNext}>
-                    {matchEnd ? "Rövanş" : "Yeni tur"}
+                    {matchEnd ? "Rövanş" : edu ? "Sonraki kelime" : "Yeni tur"}
                   </button>
                 ) : (
                   <p className="disp">Oda sahibi {matchEnd ? "rövanşı" : "yeni turu"} başlatacak</p>
@@ -169,6 +178,11 @@ function Curtain({ state, playerId, isHost, onNext, onLeave }: Props) {
               <button className="btn white sm" onClick={() => setPeek(true)}>
                 Çizimlere bak
               </button>
+              {edu && onMenu && (
+                <button className="btn white sm" onClick={onMenu}>
+                  Konu değiştir
+                </button>
+              )}
               {onLeave && m?.phase !== "turEnd" && (
                 <button className="btn white sm" onClick={onLeave}>
                   Odadan çık

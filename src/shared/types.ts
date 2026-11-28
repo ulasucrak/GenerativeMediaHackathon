@@ -5,7 +5,18 @@
 
 /** duel: one round per word pick. party: AI picks, everyone guesses.
  *  match: best-of series (BO3 / BO5) of duel rounds, with word pick and scenes between turs. */
-export type GameMode = "duel" | "party" | "match";
+export type GameMode = "duel" | "party" | "match" | "edu";
+
+/** Eğitim modu (tek cihaz): sınıf, MEB konusu ve oturum sayaçları. */
+export interface EduPublic {
+  grade: number;
+  /** Seçili konu (src/shared/curriculum.ts), null = konu seçim ekranı. */
+  categoryId: string | null;
+  played: number;
+  solved: number;
+  /** Next word's drawing is already being prepared (start will be quick). */
+  nextReady: boolean;
+}
 
 export type MatchPhase = "turIntro" | "wordPick" | "playing" | "turEnd" | "matchEnd";
 
@@ -155,6 +166,8 @@ export interface RoomState {
   settings: GameSettings;
   /** Present in match mode. */
   match?: MatchPublic;
+  /** Present in edu mode. */
+  edu?: EduPublic;
   /** Server clock, so clients can correct countdowns. */
   serverNow: number;
   players: PlayerPublic[];
@@ -196,6 +209,8 @@ export interface ClientToServerEvents {
   "room:settings": (p: Partial<GameSettings>) => void;
   /** Match mode: lock (or change) your word for this tur. */
   "match:lock": (p: { word: string }) => void;
+  /** Edu mode: choose grade and topic (null topic = back to the topic menu). */
+  "edu:config": (p: { grade: number; categoryId: string | null }) => void;
   /** Leave the room for good (frees the seat). */
   "room:leave": (ack: () => void) => void;
 }

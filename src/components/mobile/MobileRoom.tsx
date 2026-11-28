@@ -23,6 +23,8 @@ export interface MobileRoomProps {
   onNextRound: () => void;
   /** Leave the room and go back to the home page. */
   onLeave: () => void;
+  /** Edu mode: back to the topic menu. */
+  onMenu?: () => void;
   // word pick
   myWord: string | null;
   suggestions: string[];

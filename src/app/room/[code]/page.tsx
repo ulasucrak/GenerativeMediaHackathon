@@ -20,6 +20,8 @@ import { Interstitials } from "@/components/match/Interstitials";
 import { MatchPick } from "@/components/match/MatchPick";
 import { Scoreboard } from "@/components/match/Scoreboard";
 import { useIsMobile } from "@/lib/useMobile";
+import { EduLobby } from "@/components/edu/EduLobby";
+import { categoryById } from "@/shared/curriculum";
 
 const PHASE_LABELS: Record<RoundPhase, string> = {
   lobby: "Lobi",
@@ -221,10 +223,14 @@ export default function RoomPage() {
       ? state.players.length === 2 && state.players.every((p) => p.hasPickedWord)
       : state.mode === "match"
         ? state.players.length === 2
-        : true;
+        : state.mode === "edu"
+          ? !!state.edu?.categoryId
+          : true;
   const match = state.match;
   const inRound = state.phase === "generating" || state.phase === "revealing" || state.phase === "finished";
-  const waitingForOpponent = state.mode !== "party" && state.players.length < 2;
+  const waitingForOpponent = state.mode !== "party" && state.mode !== "edu" && state.players.length < 2;
+  const eduMenu = () => socket.emit("edu:config", { grade: state.edu?.grade ?? 3, categoryId: null });
+  const eduTopic = categoryById(state.edu?.categoryId)?.title;
   const hostName = state.players.find((p) => p.id === state.hostId)?.name ?? "Oda sahibi";
   const opponent = state.players.find((p) => p.id !== playerId);
 
@@ -301,10 +307,14 @@ export default function RoomPage() {
     state.phase !== "finished"
       ? null
       : iWon
-        ? "Kazandın!"
+        ? state.mode === "edu"
+          ? "Bildin!"
+          : "Kazandın!"
         : state.winnerIds.length
           ? `Kazanan: ${state.players.find((p) => p.id === state.winnerIds[0])?.name ?? ""}`
-          : "Kimse bilemedi";
+          : state.mode === "edu"
+            ? `Cevap: ${state.boards[0]?.word ?? ""}`
+            : "Kimse bilemedi";
 
   // Hot/cold: once my latest wrong guess has been rated, say so next to the "not it" message.
   const myLastGuess = myTarget?.guesses.filter((g) => g.playerId === playerId).at(-1);
@@ -312,8 +322,21 @@ export default function RoomPage() {
   const feedbackText = feedback && heat && myLastGuess && feedback.startsWith(`“${myLastGuess.text}”`) ? `“${myLastGuess.text}” değil · ${heat}` : feedback;
 
   const overlays = (
-    <Interstitials state={state} playerId={playerId} isHost={isHost} onNext={() => socket.emit("round:next")} onLeave={leave} />
+    <Interstitials state={state} playerId={playerId} isHost={isHost} onNext={() => socket.emit("round:next")} onLeave={leave} onMenu={eduMenu} />
   );
+
+  // Eğitim modu (tek cihaz): its own topic picker instead of the QR / players lobby.
+  if (state.mode === "edu" && !inRound)
+    return (
+      <EduLobby
+        state={state}
+        compact={isMobile}
+        onConfig={(grade, categoryId) => socket.emit("edu:config", { grade, categoryId })}
+        onStart={() => socket.emit("round:start")}
+        onSettings={(patch) => socket.emit("room:settings", patch)}
+        onLeave={leave}
+      />
+    );
   const scoreValue = (pl: PlayerPublic) => (match ? (match.wins[pl.id] ?? 0) : pl.score);
 
   // Match mode: tur intro and word pick have their own screen (desktop and phone).
@@ -386,6 +409,7 @@ export default function RoomPage() {
         onStart={() => socket.emit("round:start")}
         onNextRound={() => socket.emit("round:next")}
         onLeave={leave}
+        onMenu={eduMenu}
         lobbyExtra={
           <SettingsPanel mode={state.mode} settings={state.settings} editable={isHost} onChange={(patch) => socket.emit("room:settings", patch)} />
         }
@@ -402,7 +426,7 @@ export default function RoomPage() {
         {inRound && myTarget ? (
           <span className="pill level">Adım {Math.max(1, myTarget.revealedCount)}</span>
         ) : (
-          <span className="pill">{state.mode === "duel" ? "Düello" : state.mode === "match" ? `Maç · BO${state.settings.winsNeeded * 2 - 1}` : "Parti"}</span>
+          <span className="pill">{state.mode === "duel" ? "Düello" : state.mode === "match" ? `Maç · BO${state.settings.winsNeeded * 2 - 1}` : state.mode === "edu" ? "Eğitim" : "Parti"}</span>
         )}
       </div>
       <div className="row">
@@ -431,11 +455,12 @@ export default function RoomPage() {
         >
           {muted ? <IconMute /> : <IconSound />}
         </button>
+        {state.mode === "edu" && eduTopic && <span className="pill">{eduTopic}</span>}
         {resultText && !match && <span className="pill" style={{ background: "var(--butter)" }}>{resultText}</span>}
         {state.phase === "finished" && !match &&
           (isHost ? (
             <button className="btn sm" onClick={() => socket.emit("round:next")}>
-              Yeni tur
+              {state.mode === "edu" ? "Sonraki kelime" : "Yeni tur"}
             </button>
           ) : (
             <span className="pill">{hostName} yeni turu başlatacak</span>
@@ -596,7 +621,13 @@ export default function RoomPage() {
             color="peach"
             player={me}
             isMe
-            role={myTarget.ownerId === "ai" ? "AI'ın kelimesini tahmin ediyorsun" : "Rakibinin kelimesini tahmin ediyorsun"}
+            role={
+              state.mode === "edu"
+                ? `${eduTopic ?? "Eğitim"} konusundan bir kelime`
+                : myTarget.ownerId === "ai"
+                  ? "AI'ın kelimesini tahmin ediyorsun"
+                  : "Rakibinin kelimesini tahmin ediyorsun"
+            }
             guessesLabel="Tahminlerin"
             showJokerResults
             browsable

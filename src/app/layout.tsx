@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./match.css";
 import "./mobile.css";
+import "./edu.css";
 
 export const metadata: Metadata = {
   title: "Çizgi Düellosu",
