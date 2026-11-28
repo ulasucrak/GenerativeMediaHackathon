@@ -37,8 +37,8 @@
 .m-picked { display: flex; flex-direction: column; gap: 4px; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 14px; padding: 10px 12px; }
 .m-picked-word { font-family: var(--disp); font-weight: 700; font-size: 26px; color: var(--ink); word-break: break-word; }
 .m-picked .muted { font-size: 14px; }
-.m-extra > * { box-shadow: 0 4px 0 var(--ink); }
-.m-extra .settings { border-width: 3px; border-radius: 18px; padding: 12px; gap: 10px; }
+.m-extra .settings { border: 0; background: none; padding: 0; gap: 10px; }
+.m-extra .settings > strong { display: none; }
 .m-extra .setting { flex-wrap: wrap; }
 .m-extra .seg button { padding: 6px 10px; font-size: 15px; }
 

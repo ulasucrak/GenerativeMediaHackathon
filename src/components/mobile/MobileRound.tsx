@@ -7,7 +7,7 @@ import { DrawingLoader } from "@/components/DrawingLoader";
 import { LetterTiles } from "@/components/LetterTiles";
 import { StepTimer } from "@/components/StepTimer";
 import { JokerCard } from "@/components/JokerCard";
-import { IconDouble, IconPlay, IconSound } from "@/components/Icons";
+import { IconClock, IconDouble, IconSound } from "@/components/Icons";
 import type { MobileRoomProps } from "./MobileRoom";
 import { MuteButton } from "./MobileTop";
 
@@ -183,7 +183,7 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
             </span>
             <span className="ellipsis">{ruleText}</span>
           </div>
-          {!p.keyboard && (
+          {!p.keyboard && state.settings.jokers && (
             <div className="m-jokers">
               <JokerCard
                 kind="doubleGuess"
@@ -196,13 +196,13 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
                 onUse={() => p.playJoker("doubleGuess")}
               />
               <JokerCard
-                kind="animate"
-                icon={<IconPlay />}
-                title="Canlandır"
-                desc="Video"
-                status={me?.jokers.animate}
+                kind="extraTime"
+                icon={<IconClock />}
+                title="+5 saniye"
+                desc="Parça gecikir"
+                status={me?.jokers.extraTime}
                 disabled={!p.roundOpen}
-                onUse={() => p.playJoker("animate")}
+                onUse={() => p.playJoker("extraTime")}
               />
               <JokerCard
                 kind="audioHint"

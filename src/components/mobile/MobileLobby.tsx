@@ -137,14 +137,21 @@ export function MobileLobby(p: MobileRoomProps) {
           </section>
         )}
 
-        {p.lobbyExtra && <div className="m-extra">{p.lobbyExtra}</div>}
+        {p.lobbyExtra && (
+          <details className="m-fold" open={p.isHost}>
+            <summary>{p.isHost ? "Ayarlar" : "Ayarlar (oda sahibi değiştirir)"}</summary>
+            <div className="m-fold-body m-extra">{p.lobbyExtra}</div>
+          </details>
+        )}
 
         <details className="m-fold">
           <summary>Nasıl oynanır?</summary>
           <div className="m-fold-body">
-            <span>AI kelimeyi parça parça çizer, her yeni parçada tahmin hakkın yenilenir.</span>
+            <span>
+              AI kelimeyi {state.settings.stages} parçada çizer, her yeni parçada {state.settings.guessesPerStep} tahmin hakkın olur.
+            </span>
             <span>Erken bilen daha çok puan alır: 400, 300, 200, 100.</span>
-            <span>Her jokeri turda bir kez kullanabilirsin.</span>
+            {state.settings.jokers && <span>Her jokeri turda bir kez kullanabilirsin.</span>}
           </div>
         </details>
 

@@ -258,6 +258,9 @@ export default function RoomPage() {
         }}
         onStart={() => socket.emit("round:start")}
         onNextRound={() => socket.emit("round:next")}
+        lobbyExtra={
+          <SettingsPanel settings={state.settings} editable={isHost} onChange={(patch) => socket.emit("room:settings", patch)} />
+        }
       />
     );
 
