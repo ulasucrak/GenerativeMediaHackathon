@@ -69,7 +69,7 @@ export function MatchPick({
         <div className="chunk card peach pick-card">
           {notice && <p className="error-text">{notice}</p>}
           <button className="btn white" onClick={suggest} disabled={loadingWords}>
-            {loadingWords ? "Öneriliyor…" : suggestions.length ? "Başka öner" : "3 kelime öner"}
+            {loadingWords ? "Öneriliyor…" : suggestions.length ? "Başka öner" : "Kelime öner"}
           </button>
           <div className="row wrap">
             {suggestions.map((w) => (

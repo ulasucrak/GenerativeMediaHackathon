@@ -113,7 +113,7 @@ export function MobileLobby(p: MobileRoomProps & { keyboard: boolean }) {
                     </button>
                   ))}
                   <button className="btn sm lilac" onClick={p.suggest} disabled={p.loadingWords}>
-                    {p.loadingWords ? "Öneriliyor…" : p.suggestions.length ? "Başka öner" : "3 kelime öner"}
+                    {p.loadingWords ? "Öneriliyor…" : p.suggestions.length ? "Başka öner" : "Kelime öner"}
                   </button>
                 </div>
                 <form

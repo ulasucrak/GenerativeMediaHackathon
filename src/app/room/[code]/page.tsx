@@ -539,7 +539,7 @@ export default function RoomPage() {
               <h3>Kelimeni seç</h3>
               <p>Rakibine bir kelime seç. AI bu kelimeyi senin yerine çizecek, rakibin de çizimden ne olduğunu bulmaya çalışacak. Aynı anda sen de onun kelimesini tahmin edeceksin.</p>
               <button className="btn white" onClick={suggest} disabled={loadingWords}>
-                {loadingWords ? "Öneriliyor…" : suggestions.length ? "Başka öner" : "3 kelime öner"}
+                {loadingWords ? "Öneriliyor…" : suggestions.length ? "Başka öner" : "Kelime öner"}
               </button>
               <div className="row wrap">
                 {suggestions.map((w) => (
