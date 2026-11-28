@@ -7,6 +7,7 @@
 import { readFile } from "node:fs/promises";
 import { fal } from "@fal-ai/client";
 import { checkFrame, composeKeepingStrokes, fetchImage, MIN_ADDED as MIN_ADDED_SHARE, type GuardReport } from "./stroke-guard";
+import { LAYER_COLORS, MAX_LAYERS } from "./layer-split";
 
 const FAL_KEY = process.env.FAL_KEY?.trim();
 /** FAL_MOCK=1 forces mock mode even when a key is set (free UI testing). */
@@ -27,6 +28,10 @@ const models = {
   editReasoning: process.env.FAL_EDIT_REASONING || "low",
   // Used when the main model keeps changing earlier strokes (see stroke-guard.ts).
   editFallback: process.env.FAL_EDIT_FALLBACK_MODEL || "google/nano-banana-2.1/edit",
+  // "layers" pipeline: ONE call draws the finished, color-coded doodle (see layer-split.ts).
+  // Benchmarked 2026-11-28: sunburst low at 1024px 7-11 s, cleanest lines; klein 9B ~2 s, weaker drawings.
+  layerDraw: process.env.FAL_LAYER_MODEL || "openai/gpt-image-2.6/sunburst/edit",
+  layerFallback: process.env.FAL_LAYER_FALLBACK_MODEL || "fal-ai/flux-2/klein/9b/edit",
   // Video is slow on every model we tried (~1.5–3 min), see the Canlandır joker UI.
   video: process.env.FAL_VIDEO_MODEL || "fal-ai/ltxv-13b-098-distilled/image-to-video",
   tts: process.env.FAL_TTS_MODEL || "fal-ai/minimax/speech-02-turbo",
@@ -225,7 +230,64 @@ export async function ladderStep(prevUrl: string | null, level: number, plan: La
 
 const LEVEL_LABELS = ["Çizgi", "Gölge", "Ortam", "Renk", "İşaret"];
 
-/* ---------------- simple pipeline (default; the first version's prompts) ---------------- */
+/* ---------------- "layers" pipeline (default): one color-coded drawing ---------------- */
+
+/**
+ * Plan for the layers pipeline. The finished doodle is drawn once, so parts are
+ * always in place and the plan is free to reveal small generic pieces first and
+ * keep the silhouette for the end (an additive chain could not do that).
+ */
+export async function planLayers(word: string, maxParts = 5): Promise<DrawingPlan> {
+  const n = Math.min(maxParts, MAX_LAYERS);
+  if (MOCK_MODE) return { subject: word, depiction: "mock", parts: Array.from({ length: n }, (_, i) => `parça ${i + 1}`) };
+  const out = await llm(
+    `Secret word: "${word}"`,
+    `You plan a drawing guessing game. A simple line doodle of a secret word is revealed in ${n} stages; players guess as early as they can.
+The finished doodle is drawn ONCE by an image model, so parts are always in the right place. You only choose how to cut the finished doodle into ${n} parts and in which order to reveal them.
+Rules:
+- The secret word is most likely Turkish (e.g. "ev" = house, "uçak" = airplane). Translate it to English. Describe ONE iconic, simple doodle of it in a sentence (the view a child would draw). For places, abstract or hard words use the most recognisable symbol.
+- Cut it into exactly ${n} parts that together cover every line of the doodle. Each part is a visible group of lines (e.g. "the two wheels", "the tail fin"), never a single dot. The first parts should each be roughly 10-20% of the drawing, so every stage visibly adds something.
+- Order them from LEAST revealing to MOST revealing. Positions are fixed, so do NOT start with the body/outline: generic pieces floating in place (circles, short bars, a base, feet, a handle) are the best first reveals. Keep the silhouette-defining shape and the single most iconic feature (e.g. a cat's ears, an elephant's trunk) for the LAST two stages.
+- Seeing stages 1+2 a viewer should not be able to name the object.
+- Never plan letters, numbers or text.
+Answer with a single JSON object only: {"english":"...","depiction":"...","parts":[${Array.from({ length: n }, () => '"..."').join(",")}]}`,
+  );
+  const parsed = extractJson<{ english?: string; depiction?: string; parts?: string[] }>(out);
+  const parts = (parsed.parts ?? []).slice(0, n).map(String);
+  if (parts.length === 0) throw new Error(`No drawing parts for "${word}"`);
+  return { subject: parsed.english || word, depiction: parsed.depiction || `a ${parsed.english || word}`, parts };
+}
+
+/** Prompt for the finished doodle with one line color per planned part (in reveal order). */
+export function colorCodedPrompt(plan: DrawingPlan): string {
+  const legend = plan.parts.map((part, i) => `- ${LAYER_COLORS[i].name.toUpperCase()} lines: ${part}`).join("\n");
+  return `On this blank white paper draw a simple hand-drawn marker doodle of a ${plan.subject}: ${plan.depiction}
+Line art only: thick uniform marker lines, no fills, no shading, plain white background, centred, filling about 70% of the paper. No text, no letters, no people, no extra objects.
+COLOR CODE, follow it exactly. Every line of a part is drawn in that part's single flat color and no other part uses that color. Do not use black anywhere:
+${legend}`;
+}
+
+/**
+ * Draw the finished, color-coded doodle in ONE call. `which` picks the main model
+ * (sunburst) or the fast fallback (klein). Returns the image URL.
+ */
+export async function drawColorCoded(plan: DrawingPlan, which: "primary" | "fallback" = "primary"): Promise<string> {
+  if (MOCK_MODE) {
+    await new Promise((r) => setTimeout(r, Number(process.env.MOCK_STEP_MS ?? 0)));
+    return mockImage(plan.subject, plan.parts.length);
+  }
+  const model = which === "primary" ? models.layerDraw : models.layerFallback;
+  const base = { image_urls: [await getBlankCanvas()], prompt: colorCodedPrompt(plan), num_images: 1, output_format: "png" };
+  const input: Record<string, unknown> = model.includes("gpt-image")
+    ? { ...base, quality: models.editQuality, reasoning_effort: models.editReasoning, image_size: "square" }
+    : { ...base, image_size: "square_hd" };
+  const data = await run<{ images: { url: string }[] }>(model, input);
+  return data.images[0].url;
+}
+
+export const layerModels = { primary: models.layerDraw, fallback: models.layerFallback };
+
+/* ---------------- simple pipeline (DRAWING_PIPELINE=additive; the first version's prompts) ---------------- */
 
 /** The first version's plan: parts from least to most revealing, nothing else. */
 export async function planSimple(word: string, maxParts = 5): Promise<DrawingPlan> {

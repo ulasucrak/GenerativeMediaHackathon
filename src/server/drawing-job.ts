@@ -1,21 +1,29 @@
 /**
- * Generates one word's drawing chain in the background:
- * LLM plans an iconic depiction and splits it into parts → stage 1 on a blank
- * canvas → each next part added onto the previous image (stroke-guarded).
+ * Generates one word's drawing stages in the background.
  *
- * Steps are inherently sequential (each edits the previous image), so the job
- * starts as early as possible (when a player locks in a word) and keeps running
- * ahead of the reveal. It also measures step times so the round engine can show
- * an honest countdown instead of freezing.
+ * Default ("layers" pipeline): the LLM plans the parts, ONE image call draws the
+ * finished doodle with every part in its own line color, and layer-split.ts cuts
+ * it into cumulative stages. All stages are ready together (~10-13 s after the
+ * word is known) and nothing is generated while the round runs.
+ *
+ * Older pipelines stay available: DRAWING_PIPELINE=additive (each part edited
+ * onto the previous image, sequential) and DRAWING_PIPELINE=final (finished
+ * picture, then erased backwards by the model).
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { LADDER_LEVELS, LEVEL_NAMES, type DrawingStage, type DrawingStyle } from "../shared/types";
 import * as falApi from "./fal";
 import { fetchImage } from "./stroke-guard";
 import { buildStages, keptShare } from "./stage-builder";
+import { buildLayerStages, type LayerSplit } from "./layer-split";
 
-/** "additive" (default): draw part by part. "final": finished picture first, then erase. */
-const PIPELINE = process.env.DRAWING_PIPELINE ?? "additive";
+/** "layers" (default): one color-coded drawing cut into stages. "additive": draw part by part.
+ *  "final": finished picture first, then erased by the model. */
+const PIPELINE = process.env.DRAWING_PIPELINE ?? "layers";
+/** Layers pipeline: if the main model hasn't answered by then, the fast fallback model starts too. */
+const LAYER_HEDGE_MS = Number(process.env.LAYER_HEDGE_MS ?? 16000);
+/** Layers pipeline: typical time from word to all stages, for the countdown before anything is measured. */
+const LAYER_EXPECTED_MS = 13000;
 /** "simple" (default): first version's prompts, one call per step, stroke lock only.
  *  "guarded": planned layout, retries, fallback model, optional vision check. */
 const MODE = process.env.DRAWING_MODE ?? "simple";
@@ -31,6 +39,8 @@ export class DrawingJob {
   /** Human-readable generator state for the waiting screen. */
   status = "Kelime planlanıyor…";
   private cancelled = false;
+  /** True when all stages arrive together (layers pipeline). */
+  private batch = false;
   private listeners = new Set<() => void>();
   private startedAt = Date.now();
   private stepStartedAt = Date.now();
@@ -63,6 +73,8 @@ export class DrawingJob {
   estimateReadyAt(index: number): number {
     const ready = this.readyCount;
     if (index < ready) return Date.now();
+    // Layers pipeline: every stage arrives in one batch.
+    if (this.batch) return Math.max(Date.now() + 500, this.startedAt + LAYER_EXPECTED_MS);
     const inFlight = Math.max(0, this.avgStepMs - (Date.now() - this.stepStartedAt));
     return Date.now() + inFlight + (index - ready) * this.avgStepMs;
   }
@@ -97,7 +109,13 @@ export class DrawingJob {
     try {
       if (this.style === "ladder") return await this.runLadder(t0);
       // 1. Plan: one iconic depiction + parts ordered least → most revealing.
-      this.plan = MODE === "simple" ? await falApi.planSimple(this.word, this.stageCount) : await falApi.planDrawing(this.word, this.stageCount);
+      this.batch = PIPELINE === "layers";
+      this.plan =
+        PIPELINE === "layers"
+          ? await falApi.planLayers(this.word, this.stageCount)
+          : MODE === "simple"
+            ? await falApi.planSimple(this.word, this.stageCount)
+            : await falApi.planDrawing(this.word, this.stageCount);
       if (this.cancelled) return;
       this.timeline.planMs = rel();
       this.log(`plan ${(rel() / 1000).toFixed(1)}s: ${this.plan.depiction} | ${this.plan.parts.join(" → ")}`);
@@ -106,6 +124,7 @@ export class DrawingJob {
       this.emit();
 
       if (falApi.MOCK_MODE) return await this.runMock();
+      if (PIPELINE === "layers") return await this.runLayers(t0, dir);
       if (PIPELINE !== "final") return await this.runAdditive(t0, dir);
 
       // 2. The finished picture, in one call.
@@ -186,6 +205,87 @@ export class DrawingJob {
       this.done = true;
       this.emit();
     }
+  }
+
+  /**
+   * Layers pipeline: one color-coded drawing of the finished doodle, cut into
+   * cumulative stages by color. If the main model is late or fails, the fast
+   * fallback model is started too and the first usable picture wins.
+   */
+  private async runLayers(t0: number, dir: string): Promise<void> {
+    const rel = () => Date.now() - t0;
+    const plan = this.plan!;
+    const n = this.stages.length;
+    this.status = "Çiziliyor…";
+    this.emit();
+    const drawStart = rel();
+
+    type Drawn = { which: "primary" | "fallback"; url: string; buf: Buffer; pngs: Buffer[]; split: LayerSplit; ms: number };
+    const weak: Drawn[] = [];
+    const attempt = async (which: "primary" | "fallback"): Promise<Drawn> => {
+      const s0 = rel();
+      const url = await falApi.drawColorCoded(plan, which);
+      const buf = await fetchImage(url);
+      const { pngs, split } = await buildLayerStages(buf, n);
+      const drawn: Drawn = { which, url, buf, pngs, split, ms: rel() - s0 };
+      this.log(
+        `${which} ${(drawn.ms / 1000).toFixed(1)}s: ${split.found}/${n} layers, colored ${Math.round(split.colorShare * 100)}%, ink ${split.inkShare.map((x) => Math.round(x * 100) + "%").join(" ")}`,
+      );
+      // The model must have followed the color code: most ink colored, at most one layer missing.
+      if (split.colorShare < 0.5 || split.found < n - 1) {
+        weak.push(drawn);
+        throw new Error(`${which}: color code not followed`);
+      }
+      return drawn;
+    };
+
+    const primary = attempt("primary");
+    primary.catch(() => {}); // handled below
+    let hedge: ReturnType<typeof setTimeout> | undefined;
+    const early = await Promise.race([
+      primary.then((d) => d, (err: Error) => err),
+      new Promise<"late">((res) => (hedge = setTimeout(res, LAYER_HEDGE_MS, "late"))),
+    ]);
+    clearTimeout(hedge);
+    if (this.cancelled) return;
+    let drawn: Drawn | null = null;
+    if (early !== "late" && !(early instanceof Error)) drawn = early;
+    else {
+      this.log(early === "late" ? `main model late (> ${LAYER_HEDGE_MS / 1000}s), starting the fallback too` : `main model failed (${early.message}), using the fallback`);
+      drawn = await Promise.any([primary, attempt("fallback")]).catch(() => null);
+      // Nobody followed the color code well: use the best weak picture, its missing layers were filled by halving.
+      drawn ??= weak.sort((a, b) => b.split.found - a.split.found)[0] ?? null;
+    }
+    if (this.cancelled) return;
+    if (!drawn) throw new Error("Çizim üretilemedi");
+
+    this.timeline.final = { startMs: drawStart, endMs: rel(), url: drawn.url };
+    this.status = "Adımlara ayrılıyor…";
+    const buildStart = rel();
+    const urls = await Promise.all(drawn.pngs.map((png) => falApi.storePng(png)));
+    if (this.cancelled) return;
+    this.timeline.buildMs = rel() - buildStart;
+    let ink = 0;
+    urls.forEach((url, k) => {
+      ink += drawn.split.inkShare[k];
+      this.stages[k].imageUrl = url;
+      this.timeline.steps[k] = { index: k, part: plan.parts[k], startMs: drawStart, endMs: rel(), attempts: [{ url: drawn.url, kept: 1, ms: drawn.ms }], url, inkShare: ink };
+    });
+    this.timeline.readyMs = rel();
+    this.stepDurations = [rel()]; // whole batch arrives together
+    this.status = "Hazır";
+    this.log(`all ${n} stages ready in ${(rel() / 1000).toFixed(1)}s (${drawn.which} model, draw ${(drawn.ms / 1000).toFixed(1)}s, upload ${(this.timeline.buildMs / 1000).toFixed(1)}s)`);
+    if (SAVE_FRAMES) {
+      await mkdir(dir, { recursive: true });
+      await Promise.all([
+        writeFile(`${dir}/plan.json`, JSON.stringify(plan, null, 2)),
+        writeFile(`${dir}/timeline.json`, JSON.stringify({ plan, timeline: this.timeline, model: drawn.which }, null, 2)),
+        writeFile(`${dir}/color.png`, drawn.buf),
+        ...drawn.pngs.map((png, k) => writeFile(`${dir}/step-${k + 1}.png`, png)),
+      ]).catch(() => {});
+    }
+    jobTimelines.push(this.timeline);
+    if (jobTimelines.length > 50) jobTimelines.shift();
   }
 
   /**
