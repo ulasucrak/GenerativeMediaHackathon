@@ -1,0 +1,91 @@
+# Tur Demo — Oyun Tasarımı ve Çalışma Notları
+
+> Bu dosya projenin "hafızası". Yerelde çalışan bir Claude oturumu (ya da takım arkadaşı)
+> projeye buradan başlar. Her karar değiştiğinde güncellenir.
+
+## Çalışma kuralları (çakışmama)
+
+- `main` branch'inde takım arkadaşının ayrı demosu var ("Çöp Adam Düellosu"). **Ona dokunulmaz.**
+- Bu demo yalnızca `claude/happy-hypatia-trz6n9` branch'inde, yalnızca `tur-demo/` klasöründe geliştirilir.
+  Kök dizindeki dosyalara (Ulaş'ın kodu) dokunulmaz, böylece branch'ler birleşirken git çakışması olmaz.
+- `main`'e push yok, PR yok. İki demo hazır olunca karşılaştırılıp ortak özellik listesiyle tek proje kurulacak.
+- Kod sıfırdan yazılır (Ulaş'ın altyapısı yeniden kullanılmaz, karşılaştırma bağımsız olsun diye).
+
+## Hackathon
+
+Generative Media Hackathon: Terminal İstanbul × fal × e2vc. fal.ai kullanımı zorunlu.
+
+## Oyun özeti
+
+gartic.io / Gartic Phone esinli, web'de çalışan çok oyunculu bir tahmin oyunu.
+Oyuncular gizli kelime seçer, yapay zekâ (fal) her kelimeyi round round **gittikçe detaylanan ve kolaylaşan**
+çizimlerle resmeder, oyuncular rakibin kelimesini tahmin eder.
+
+### Hiyerarşi
+
+**Maç** (BO3, ilk 2 turu alan kazanır) → **Tur** (her oyuncu bir kelime) → **Round** (detay seviyesi)
+
+### Akış
+
+1. **Lobi:** Oda kurulur, kod + QR gösterilir. Diğer oyuncular QR okutarak ya da kod girerek katılır (en az 2 kişi).
+   Oda ayarları: tahmin süresi (5/10/15 sn...), kelime seçme süresi, round sayısı, mod (şimdilik BO3).
+2. **Tur intro:** Ortada büyük "Tur 1" yazısı, eşleşen oyuncular ve 0-0 skor.
+   Ardından "Tur 1 Başladı" yazısı yukarı kayar.
+3. **Kelimeni Seç:** Altında azalan kırmızı süre çubuğu. Her oyuncu bir kelime yazar ve **kilitler**
+   (örn. "sinema", "cyborg"). Kelimeler her turda anlık girilir, önceden belirlenmez.
+   Kilitlenen kelimenin çizim zinciri hemen arka planda üretilmeye başlar.
+4. **Round intro:** "Tur 1" altında ortada "Round 1" ve hazırlık çubuğu (1-2 sn), sonra animasyonla
+   üst bara geçer. Round numarası ve süre çubuğu oradan takip edilir.
+5. **Çizim:** Ekran oyuncu sayısı kadar bölünür (2 kişide ikiye). Görseller gelene kadar her panelde
+   "kalemle çiziliyor" yükleme animasyonu döner. **Bütün görseller hazır olunca aynı anda** açılır.
+6. **Tahmin:** Üstteki çubuk sarıdan kırmızıya döner. Kısıtlı sürede oyuncular chat'e tahmin yazar
+   (şimdilik sınırsız tahmin hakkı). Herkes rakibinin kelimesini tahmin eder.
+7. **Tur sonu:** İlk doğru tahmini yapan turu kazanır, o an perdeler kapanır.
+   "Tur 1 Bitti", oyuncu isimleri/profilleri ve güncel skor (1-0) gösterilir.
+   - Round'lar bitti ve kimse bilemediyse **tur berabere, puan yok.** BO3'ün sonsuza uzamaması için
+     maç en fazla 5 tur sürer, sonra skor üstünlüğüne bakılır.
+8. Bir oyuncu 2 tura ulaşana kadar yeni turlar oynanır, sonra maç sonu ekranı gelir.
+
+### Round'lar: Detay Merdiveni (TASLAK, prompt denemesiyle netleşecek)
+
+Her round, önceki round'un görselinin üzerine ekleme yapar (image-edit zinciri) ve tahmini kolaylaştırır.
+
+| Round | Eklenen | Örnek: sinema |
+|---|---|---|
+| R1 Çizgi | Kelimeyle *ilişkili* tek nesne, ince siyah çizgi, renksiz | koltuk sırası |
+| R2 Gölge | Gölge/hacim ve ikinci bir ilişkili nesne | gölgeli koltuklar, bilet |
+| R3 Ortam | Mekân ve arka plan | karanlık salon, perde |
+| R4 Renk | Tam renk | kırmızı koltuklar, parlak perde |
+| R5 İşaret | Bir bölgeye ok/daire ve yanında büyütülmüş detay | film şeridi, patlamış mısır |
+
+**Karar:** Akışı yazmadan önce bu merdiven 4-5 kelimeyle (sinema, cyborg, ...) gerçek fal çağrılarıyla
+denenecek. Sonuçlara göre round sayısı ve kuralları netleşecek. Deneme scripti: `tur-demo/experiments/`.
+
+### Teknik kurgu (taslak)
+
+- **Sanat yönetmeni LLM'i (fal üzerinden):** Kelime kilitlenince kelimeye özel N adımlık bir JSON plan çıkarır.
+  Her round için kelimeye göre ne çizileceğini söyler.
+- **Round şablonları:** Her round'un kuralları sabit bir prompt şablonunda durur
+  ("Bu Round 2/5. Yalnızca gölge ekle, renk yok, yazı/harf yok...").
+- **Görsel zinciri:** R1 boş tuvale ya da text-to-image ile çizilir, R2..RN önceki görsel üzerine edit edilir.
+- **Ön üretim:** Zincir, kelime kilitlendiği an arka planda başlar, böylece round'lar arasında bekleme olmaz.
+  Bir edit adımı yaklaşık 10-15 sn sürer, kalem animasyonu bu süreyi örter.
+- **Tahmin eşleştirme:** Küçük harfe çevirme, Türkçe karakter normalizasyonu. İleride eş anlamlılar ve
+  "çok yakın!" uyarısı eklenebilir.
+
+## Durum
+
+- [x] F0: Kurgu netleştirme, bu doküman
+- [ ] F0.5: Detay merdiveni prompt denemesi (fal)
+- [ ] F1: Sunucu: Maç/Tur/Round durum makinesi, oda/QR, socket (mock mod)
+- [ ] F2: Arayüz: intro'lar, süre çubukları, bölünmüş ekran, kalem animasyonu, chat, perde, skor
+- [ ] F3: fal: sanat yönetmeni promptu ve zincir entegrasyonu
+- [ ] F4: Test: bulutta iki sekmeyle uçtan uca, yerelde telefonla QR
+- [ ] F5: Ulaş'ın demosuyla karşılaştırma ve birleştirme
+
+## Ertelenenler / ekstralar
+
+- BO5 ve puan tabanlı modlar
+- Tahmin hakkı sınırı ayarı
+- 2'den fazla oyuncu için panel ızgarası ve kimin neyi tahmin edeceği kuralı
+- "Çok yakın!" ipucu
