@@ -1,0 +1,17 @@
+"use client";
+import { io, type Socket } from "socket.io-client";
+import type { ClientToServerEvents, ServerToClientEvents } from "@/shared/types";
+
+let socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
+
+/** Single shared socket for the whole tab (same origin as the Next app). */
+export function getSocket() {
+  socket ??= io({ autoConnect: true });
+  return socket;
+}
+
+const key = (code: string) => `player:${code.toUpperCase()}`;
+export const savePlayerId = (code: string, id: string) => localStorage.setItem(key(code), id);
+export const loadPlayerId = (code: string) => localStorage.getItem(key(code)) ?? undefined;
+export const saveName = (name: string) => localStorage.setItem("name", name);
+export const loadName = () => (typeof window === "undefined" ? "" : localStorage.getItem("name") ?? "");

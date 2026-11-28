@@ -1,0 +1,83 @@
+/** socket.io event handlers: wires client events to rooms and the round engine. */
+import type { Server, Socket } from "socket.io";
+import type { ClientToServerEvents, ServerToClientEvents } from "../shared/types";
+import { RoomManager, type Room } from "./rooms";
+import * as falApi from "./fal";
+
+type IO = Server<ClientToServerEvents, ServerToClientEvents>;
+type S = Socket<ClientToServerEvents, ServerToClientEvents>;
+
+export function registerSocketHandlers(io: IO): void {
+  const broadcast = (room: Room) => io.to(room.code).emit("room:state", room.toState());
+  const rooms = new RoomManager(broadcast);
+
+  io.on("connection", (socket: S) => {
+    let room: Room | undefined;
+    let playerId: string | undefined;
+
+    const join = (r: Room, pid: string) => {
+      room = r;
+      playerId = pid;
+      void socket.join(r.code);
+      broadcast(r);
+    };
+
+    socket.on("room:create", ({ name, mode }, ack) => {
+      const r = rooms.create(mode === "party" ? "party" : "duel");
+      const p = r.addPlayer(name, socket.id)!;
+      join(r, p.id);
+      ack({ ok: true, code: r.code, playerId: p.id });
+    });
+
+    socket.on("room:join", ({ code, name, playerId: existing }, ack) => {
+      const r = rooms.get(code);
+      if (!r) return ack({ ok: false, error: "Oda bulunamadı" });
+      const p = r.addPlayer(name, socket.id, existing);
+      if (!p) return ack({ ok: false, error: "Oda dolu" });
+      join(r, p.id);
+      ack({ ok: true, playerId: p.id });
+    });
+
+    socket.on("round:suggestWords", async (ack) => {
+      try {
+        ack({ words: await falApi.suggestWords(3) });
+      } catch (err) {
+        socket.emit("room:error", (err as Error).message);
+        ack({ words: [] });
+      }
+    });
+
+    socket.on("round:pickWord", ({ word }) => {
+      if (room && playerId) room.pickWord(playerId, word);
+    });
+
+    socket.on("round:start", () => {
+      if (!room || playerId !== room.hostId) return;
+      room.startRound().catch((err) => socket.emit("room:error", (err as Error).message));
+    });
+
+    socket.on("round:next", () => {
+      if (!room || playerId !== room.hostId) return;
+      room.engine?.dispose();
+      room.engine = null;
+      room.phase = "lobby";
+      broadcast(room);
+    });
+
+    socket.on("round:guess", ({ boardId, guess }, ack) => {
+      if (!room?.engine || !playerId) return ack({ correct: false, boardId, guess });
+      ack(room.engine.guess(playerId, boardId, guess));
+    });
+
+    socket.on("round:joker", ({ boardId, joker }) => {
+      if (!room?.engine || !playerId) return;
+      room.engine.useJoker(playerId, boardId, joker).catch((err) => socket.emit("room:error", (err as Error).message));
+    });
+
+    socket.on("disconnect", () => {
+      if (!room) return;
+      room.disconnect(socket.id);
+      broadcast(room);
+    });
+  });
+}

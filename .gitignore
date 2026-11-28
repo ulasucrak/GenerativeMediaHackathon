@@ -1,0 +1,19 @@
+# deps
+node_modules/
+
+# next
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# env / secrets — never commit keys
+.env
+.env.*
+!.env.example
+
+# misc
+.DS_Store
+npm-debug.log*
+yarn-error.log*
+.vercel

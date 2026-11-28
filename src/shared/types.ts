@@ -1,0 +1,99 @@
+/**
+ * Types shared between the server (socket handlers, round engine) and the
+ * browser client. Keep this file free of Node- or DOM-only imports.
+ */
+
+export type GameMode = "duel" | "party";
+
+export type JokerType =
+  | "doubleGuess" // pure rule: next wrong guess doesn't count
+  | "animate" // fal: turn current drawing into a short video
+  | "audioHint"; // fal: spoken hint about the word
+
+export interface PlayerPublic {
+  id: string;
+  name: string;
+  connected: boolean;
+  score: number;
+  /** Whether the player has locked in a secret word this round. */
+  hasPickedWord: boolean;
+  jokersLeft: JokerType[];
+}
+
+export type RoundPhase =
+  | "lobby" // waiting for players
+  | "picking" // players choose words (duel) / AI picks (party)
+  | "generating" // fal is preparing the first stage(s)
+  | "revealing" // stages are being revealed step by step, guesses open
+  | "finished"; // someone guessed, or stages ran out
+
+/** One drawing step of a word, e.g. "head" -> image with the head added. */
+export interface DrawingStage {
+  index: number;
+  partLabel: string;
+  imageUrl: string | null; // null while still generating
+}
+
+/**
+ * A "board" is the drawing that one word produces.
+ * Duel: each player has a board (drawn from their word, guessed by the opponent).
+ * Party: a single AI-owned board guessed by everyone.
+ */
+export interface BoardPublic {
+  id: string;
+  ownerId: string | "ai";
+  /** Players who are trying to guess this board. */
+  guesserIds: string[];
+  stages: DrawingStage[];
+  revealedCount: number;
+  totalStages: number;
+  /** Only present once the round is finished. */
+  word?: string;
+  solvedBy?: string;
+  videoUrl?: string;
+  audioUrl?: string;
+}
+
+export interface RoomState {
+  code: string;
+  mode: GameMode;
+  hostId: string;
+  players: PlayerPublic[];
+  phase: RoundPhase;
+  round: number;
+  boards: BoardPublic[];
+  winnerIds: string[];
+  /** Epoch ms when the next stage will be revealed (for countdown UI). */
+  nextRevealAt: number | null;
+  log: string[];
+}
+
+export interface GuessResult {
+  correct: boolean;
+  boardId: string;
+  guess: string;
+}
+
+/* -------------------------- socket.io contracts -------------------------- */
+
+export interface ClientToServerEvents {
+  "room:create": (
+    p: { name: string; mode: GameMode },
+    ack: (r: { ok: true; code: string; playerId: string } | { ok: false; error: string }) => void,
+  ) => void;
+  "room:join": (
+    p: { code: string; name: string; playerId?: string },
+    ack: (r: { ok: true; playerId: string } | { ok: false; error: string }) => void,
+  ) => void;
+  "round:suggestWords": (ack: (r: { words: string[] }) => void) => void;
+  "round:pickWord": (p: { word: string }) => void;
+  "round:start": () => void;
+  "round:guess": (p: { boardId: string; guess: string }, ack: (r: GuessResult) => void) => void;
+  "round:joker": (p: { boardId: string; joker: JokerType }) => void;
+  "round:next": () => void;
+}
+
+export interface ServerToClientEvents {
+  "room:state": (s: RoomState) => void;
+  "room:error": (msg: string) => void;
+}
