@@ -21,7 +21,9 @@ export const STAGES_PER_WORD = Number(process.env.STAGES_PER_WORD ?? 5);
 // If set, wait for this many ready stages per board. Otherwise the start is
 // predictive: begin as soon as the remaining stages are expected to arrive before
 // their reveal time, so step transitions never wait on generation.
-export const START_BUFFER = process.env.START_BUFFER ? Number(process.env.START_BUFFER) : null;
+// Default (like the first version): start as soon as stage 1 is ready on every board.
+// START_BUFFER=predictive starts once the remaining stages should arrive in time.
+export const START_BUFFER = process.env.START_BUFFER === "predictive" ? null : Number(process.env.START_BUFFER ?? 1);
 /** Never hold the start longer than this once stage 1 is ready, ms. */
 const START_BUFFER_MAX_WAIT_MS = 20000;
 

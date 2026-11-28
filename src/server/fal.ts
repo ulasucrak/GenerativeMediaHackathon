@@ -157,6 +157,49 @@ async function edit(imageUrl: string, prompt: string, model = models.edit): Prom
   return data.images[0].url;
 }
 
+/* ---------------- simple pipeline (default; the first version's prompts) ---------------- */
+
+/** The first version's plan: parts from least to most revealing, nothing else. */
+export async function planSimple(word: string, maxParts = 5): Promise<DrawingPlan> {
+  if (MOCK_MODE) return { subject: word, depiction: "", parts: Array.from({ length: maxParts }, (_, i) => `parça ${i + 1}`) };
+  const out = await llm(
+    `The secret word is "${word}" (it may be Turkish or another language; translate it to English first).
+Plan a simple black-marker doodle of exactly this object/concept, built up in ${maxParts} sequential steps.
+Order the steps from LEAST revealing to MOST revealing so it is hard to guess early; the last step makes it obvious.
+Each step is a short English phrase describing only what to ADD to the drawing (e.g. "four straight legs", "a flat rectangular top").
+Never write the word itself or any letters into the drawing.
+Respond with JSON only, no prose: {"english": "<translation>", "parts": ["...", "..."]}`,
+    "You plan step-by-step doodles for a drawing guessing game. You always answer with a single JSON object.",
+  );
+  const parsed = extractJson<{ english?: string; parts?: string[] } | string[]>(out);
+  const parts = Array.isArray(parsed) ? parsed : (parsed.parts ?? []);
+  if (parts.length === 0) throw new Error(`No drawing parts for "${word}"`);
+  return { subject: (!Array.isArray(parsed) && parsed.english) || word, depiction: "", parts: parts.slice(0, maxParts).map(String) };
+}
+
+export async function drawFirstStageSimple(part: string): Promise<string> {
+  if (MOCK_MODE) return drawFirstStage(part);
+  return edit(await getBlankCanvas(), `On this blank white paper, draw only: ${part}. ${STYLE}`);
+}
+
+/**
+ * One edit call, no retries. The stroke lock is the only guard: if the model
+ * touched an old line, the previous frame is darken-blended over its result so
+ * old lines always stay; if it kept every line, its frame is used as is.
+ */
+export async function addPartSimple(previousImageUrl: string, part: string, step: number, prevBuffer?: Buffer): Promise<AddPartResult> {
+  if (MOCK_MODE) return addPartGuarded(previousImageUrl, part, step, async () => previousImageUrl);
+  const prompt = `Add only this to the drawing: ${part}. Keep every existing line exactly as it is, same position and thickness. ${STYLE}`;
+  const [prev, url] = await Promise.all([prevBuffer ? Promise.resolve(prevBuffer) : fetchImage(previousImageUrl), edit(previousImageUrl, prompt)]);
+  const buf = await fetchImage(url);
+  const report = await checkFrame(prev, buf);
+  const attempts = [{ model: models.edit, report }];
+  console.log(`[stroke-lock] step ${step}: preserved ${(report.preserved * 100).toFixed(1)}% added ${(report.added * 100).toFixed(2)}%`);
+  if (report.preserved >= 0.995) return { url, buffer: buf, report, attempts };
+  const composed = await composeKeepingStrokes(prev, buf);
+  return { url: await storeImage(composed), buffer: composed, report, attempts };
+}
+
 /* ------------------- "final first" pipeline (drawing-job.ts) ------------------- */
 
 /** Draw the finished picture with every planned part, in one go. */

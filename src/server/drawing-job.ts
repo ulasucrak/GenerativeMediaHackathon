@@ -16,6 +16,9 @@ import { buildStages, keptShare } from "./stage-builder";
 
 /** "additive" (default): draw part by part. "final": finished picture first, then erase. */
 const PIPELINE = process.env.DRAWING_PIPELINE ?? "additive";
+/** "simple" (default): first version's prompts, one call per step, stroke lock only.
+ *  "guarded": planned layout, retries, fallback model, optional vision check. */
+const MODE = process.env.DRAWING_MODE ?? "simple";
 const SAVE_FRAMES = process.env.SAVE_FRAMES !== "0" && !falApi.MOCK_MODE;
 /** Rough guess before we've measured anything, ms. */
 const DEFAULT_STEP_MS = 15000;
@@ -89,7 +92,7 @@ export class DrawingJob {
     const rel = () => Date.now() - t0;
     try {
       // 1. Plan: one iconic depiction + parts ordered least → most revealing.
-      this.plan = await falApi.planDrawing(this.word, this.stageCount);
+      this.plan = MODE === "simple" ? await falApi.planSimple(this.word, this.stageCount) : await falApi.planDrawing(this.word, this.stageCount);
       if (this.cancelled) return;
       this.timeline.planMs = rel();
       this.log(`plan ${(rel() / 1000).toFixed(1)}s: ${this.plan.depiction} | ${this.plan.parts.join(" → ")}`);
@@ -200,12 +203,15 @@ export class DrawingJob {
       this.stepStartedAt = Date.now();
       let attempts: { url: string; kept: number; ms: number }[] = [];
       if (!prevUrl) {
-        stage.imageUrl = await falApi.drawFirstStage(stage.partLabel, plan);
+        stage.imageUrl = MODE === "simple" ? await falApi.drawFirstStageSimple(stage.partLabel) : await falApi.drawFirstStage(stage.partLabel, plan);
         prevBuf = await fetchImage(stage.imageUrl);
         attempts = [{ url: stage.imageUrl, kept: 1, ms: rel() - start }];
       } else {
         const part: string = carried ? `${carried}; and ${stage.partLabel}` : stage.partLabel;
-        const res = await falApi.addPart(prevUrl, part, stage.index + 1, { plan, total: n, prevBuffer: prevBuf });
+        const res: falApi.AddPartResult =
+          MODE === "simple"
+            ? await falApi.addPartSimple(prevUrl, part, stage.index + 1, prevBuf)
+            : await falApi.addPart(prevUrl, part, stage.index + 1, { plan, total: n, prevBuffer: prevBuf });
         stage.imageUrl = res.url;
         prevBuf = res.buffer;
         carried = res.skipped && stage.index < n - 1 ? part : null;
