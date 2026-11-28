@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { levelName, type JokerKind, type PanelPublic, type PlayerPublic, type RoomState } from "../shared/protocol.ts";
 import { navigate } from "./App.tsx";
-import { phaseProgress, useNow, type JokerView } from "./net.ts";
+import { phaseProgress, playHintAudio, useNow, type JokerView } from "./net.ts";
 import type { GameApi } from "./Room.tsx";
 import { Avatar, PencilLoader, TempChip, TimerBar } from "./ui.tsx";
 
@@ -360,7 +360,9 @@ function ChatBox({
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const canGuess = state.phase === "guessing";
-  const hint = targetId ? game.jokers[`${state.turNo}:${targetId}`]?.hintText : undefined;
+  const hintView = targetId ? game.jokers[`${state.turNo}:${targetId}`] : undefined;
+  const hint = hintView?.hintText;
+  const hintAudioUrl = hintView?.audioUrl;
   const targetPanel = state.panels.find((p) => p.ownerId === targetId);
 
   useEffect(() => {
@@ -407,7 +409,14 @@ function ChatBox({
         })}
       </div>
 
-      {hint && <div className="hint-banner">🔊 İpucu: {hint}</div>}
+      {hint &&
+        (hintAudioUrl ? (
+          <button type="button" className="hint-banner" onClick={() => void playHintAudio(hintAudioUrl)} title="Tekrar dinle">
+            🔊 İpucu: {hint} ↻
+          </button>
+        ) : (
+          <div className="hint-banner">🔊 İpucu: {hint}</div>
+        ))}
 
       <div className="jokers" aria-label="Jokerler">
         {(Object.keys(JOKER_UI) as JokerKind[]).map((k) => {

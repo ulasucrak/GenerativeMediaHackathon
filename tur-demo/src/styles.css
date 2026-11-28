@@ -1021,6 +1021,14 @@ input:disabled {
   font-weight: 800;
   font-size: 0.9rem;
 }
+button.hint-banner {
+  display: block;
+  width: calc(100% - 1.6rem);
+  text-align: left;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+}
 .jokers {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
