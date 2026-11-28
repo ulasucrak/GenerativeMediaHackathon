@@ -61,10 +61,11 @@ export default function Home() {
         <div className="chunk card peach">
           <h2>Oda kur</h2>
           <p>Ekranında QR kod çıkar, arkadaşın telefonuyla okutup katılır.</p>
-          <div className="row wrap" style={{ marginTop: "auto" }}>
+          <div className="mode-list" style={{ marginTop: "auto" }}>
             <button className="btn" onClick={() => create("duel")}>Düello (1v1)</button>
-            <button className="btn white" onClick={() => create("match")}>Maç (BO3 / BO5)</button>
-            <button className="btn white" onClick={() => create("party")}>Parti</button>
+            <span className="mode-note">İki kişi birbirinin kelimesini tahmin eder. Tek tur, BO3 ya da BO5 lobide seçilir.</span>
+            <button className="btn white" onClick={() => create("party")}>Parti (grup)</button>
+            <span className="mode-note">Kelimeyi AI seçer, herkes aynı çizimi tahmin eder. 2 ile 30 kişi arası.</span>
           </div>
         </div>
         <div className="chunk card mint">

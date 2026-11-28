@@ -44,7 +44,8 @@ export class Room {
   settings: GameSettings = sanitizeSettings({ stepSeconds: REVEAL_INTERVAL_MS / 1000, stages: STAGES_PER_WORD }, DEFAULT_SETTINGS);
 
   constructor(
-    readonly mode: GameMode,
+    // A duel room becomes "match" (and back) when the host picks BO3 / BO5 in the settings.
+    public mode: GameMode,
     private readonly broadcast: (room: Room) => void,
     private readonly notify: Notify = () => {},
   ) {}
@@ -258,9 +259,25 @@ export class Room {
   /** Host changes settings in the lobby. Restarts pre-drawn words if the step count changed. */
   updateSettings(patch: Partial<GameSettings>): void {
     if (this.engine && this.engine.phase !== "finished") return;
+    if (this.match && this.match.phase !== "matchEnd") return; // a series is being played
     const next = sanitizeSettings(patch, this.settings);
     const stagesChanged = next.stages !== this.settings.stages;
     this.settings = next;
+    // "Seri" in a duel room: a single round, or a BO3 / BO5 series (the match flow).
+    if (this.mode === "duel" || this.mode === "match") {
+      const mode: GameMode = next.winsNeeded > 1 ? "match" : "duel";
+      if (mode !== this.mode) {
+        this.mode = mode;
+        this.match = null;
+        this.phase = "lobby";
+        // Words are picked differently in the two flows, so start clean.
+        for (const p of this.players.values()) {
+          p.job?.cancel();
+          p.job = null;
+          p.pickedWord = null;
+        }
+      }
+    }
     if (stagesChanged) {
       for (const p of this.players.values()) {
         if (!p.pickedWord) continue;
@@ -369,6 +386,7 @@ export class RoomManager {
 
   create(mode: GameMode): Room {
     const room = new Room(mode, this.broadcast, this.notify);
+    if (mode === "match" && room.settings.winsNeeded < 2) room.settings = { ...room.settings, winsNeeded: 2 };
     this.rooms.set(room.code, room);
     return room;
   }

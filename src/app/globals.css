@@ -84,6 +84,10 @@ p { margin: 0; }
 .avatar-choice:active { transform: translateY(3px); box-shadow: 0 0 0 var(--ink); }
 .avatar-choice.on { background: var(--lilac); box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink); }
 @media (max-width: 760px) { .avatar-picker { gap: 7px; } .avatar-choice { width: 50px; height: 50px; border-radius: 14px; } .avatar-choice svg { width: 38px; height: 38px; } }
+/* home: what each mode is, next to its button */
+.mode-list { display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; align-items: center; }
+.mode-note { font-size: 14px; line-height: 1.3; }
+@media (max-width: 760px) { .mode-list { grid-template-columns: 1fr; gap: 6px; } .mode-note { margin-bottom: 6px; } }
 .home-grid { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); width: min(920px, 100%); }
 .card { padding: 22px; display: flex; flex-direction: column; gap: 14px; }
 .card.peach { background: var(--peach); }

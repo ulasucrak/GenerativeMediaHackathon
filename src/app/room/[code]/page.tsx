@@ -116,6 +116,19 @@ export default function RoomPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
 
+  // Switching between a single round and a BO3 / BO5 series clears the picked words on the server.
+  const roomMode = state?.mode;
+  const prevMode = useRef(roomMode);
+  useEffect(() => {
+    // Only on a real switch, not on first load (a refresh keeps the word you picked).
+    if (prevMode.current && roomMode && prevMode.current !== roomMode) {
+      setMyWord(null);
+      setSuggestions([]);
+      setCustomWord("");
+    }
+    prevMode.current = roomMode;
+  }, [roomMode]);
+
   // Reset local pick state when a finished round goes back to the lobby
   // (not on first load, so a refresh keeps the word you picked).
   const phase = state?.phase;
@@ -403,7 +416,7 @@ export default function RoomPage() {
         {inRound && myTarget ? (
           <span className="pill level">Adım {Math.max(1, myTarget.revealedCount)}</span>
         ) : (
-          <span className="pill">{state.mode === "duel" ? "Düello" : state.mode === "match" ? `Maç · BO${state.settings.winsNeeded * 2 - 1}` : "Parti"}</span>
+          <span className="pill">{state.mode === "duel" ? "Düello" : state.mode === "match" ? `Düello · BO${state.settings.winsNeeded * 2 - 1}` : "Parti"}</span>
         )}
       </div>
       <div className="row">
@@ -515,14 +528,14 @@ export default function RoomPage() {
             </div>
           ) : state.mode === "match" ? (
             <div className="chunk card peach">
-              <h3>Maç modu · BO{state.settings.winsNeeded * 2 - 1}</h3>
+              <h3>Düello serisi · BO{state.settings.winsNeeded * 2 - 1}</h3>
               <p>
                 Her turda ikiniz de {state.settings.pickSeconds} saniyede bir kelime seçersiniz. AI kelimeyi düellodaki gibi
                 parça parça çizer. Rakibinin kelimesini ilk bilen turu alır.
               </p>
               <div className="rules">
                 <strong className="disp">Nasıl kazanılır?</strong>
-                <span>{state.settings.winsNeeded} turu ilk alan maçı kazanır.</span>
+                <span>{state.settings.winsNeeded} turu ilk alan seriyi kazanır.</span>
                 <span>Kimse bilemezse tur berabere biter.</span>
               </div>
             </div>
@@ -558,10 +571,10 @@ export default function RoomPage() {
             <div style={{ marginTop: "auto" }}>
               {isHost ? (
                 <button className="btn" style={{ width: "100%" }} disabled={!canStart} onClick={() => socket.emit("round:start")}>
-                  {state.mode === "match" ? "Maçı başlat" : "Turu başlat"}
+                  {state.mode === "match" ? "Seriyi başlat" : "Turu başlat"}
                 </button>
               ) : (
-                <p className="disp">{hostName} {state.mode === "match" ? "maçı" : "turu"} başlatacak.</p>
+                <p className="disp">{hostName} {state.mode === "match" ? "seriyi" : "turu"} başlatacak.</p>
               )}
               <p className="muted" style={{ marginTop: 8, fontSize: 13 }}>
                 {waitingForOpponent

@@ -49,15 +49,15 @@ export interface GameSettings {
   winsNeeded: number;
 }
 
-export const DEFAULT_SETTINGS: GameSettings = { stepSeconds: 10, stages: 5, guessesPerStep: 1, jokers: true, pickSeconds: 30, winsNeeded: 2 };
+export const DEFAULT_SETTINGS: GameSettings = { stepSeconds: 10, stages: 5, guessesPerStep: 1, jokers: true, pickSeconds: 30, winsNeeded: 1 };
 
 export const SETTING_OPTIONS = {
   stepSeconds: [6, 8, 10, 15, 20, 30],
   stages: [3, 4, 5, 6],
   guessesPerStep: [1, 2, 3],
   pickSeconds: [15, 30, 45, 60],
-  // 2 = BO3, 3 = BO5
-  winsNeeded: [2, 3],
+  // Duel series: 1 = a single round, 2 = BO3, 3 = BO5
+  winsNeeded: [1, 2, 3],
 } as const;
 
 export function sanitizeSettings(input: Partial<GameSettings>, base: GameSettings = DEFAULT_SETTINGS): GameSettings {

@@ -151,7 +151,7 @@ export function MobileLobby(p: MobileRoomProps & { keyboard: boolean }) {
           <section className="chunk m-card peach">
             {state.mode === "match" ? (
               <>
-                <h3>Maç modu · BO{state.settings.winsNeeded * 2 - 1}</h3>
+                <h3>Düello serisi · BO{state.settings.winsNeeded * 2 - 1}</h3>
                 <p className="m-sub">
                   Her turda {state.settings.pickSeconds} sn içinde kelime seçersiniz. AI kelimeyi düellodaki gibi parça parça çizer.{" "}
                   {state.settings.winsNeeded} turu ilk alan kazanır.
@@ -205,11 +205,11 @@ export function MobileLobby(p: MobileRoomProps & { keyboard: boolean }) {
       <footer className="m-dock">
         {p.isHost ? (
           <button className="btn m-wide" disabled={!p.canStart} onClick={p.onStart}>
-            {state.mode === "match" ? "Maçı başlat" : "Turu başlat"}
+            {state.mode === "match" ? "Seriyi başlat" : "Turu başlat"}
           </button>
         ) : (
           <div className="m-wait disp">
-            {p.hostName} {state.mode === "match" ? "maçı" : "turu"} başlatacak
+            {p.hostName} {state.mode === "match" ? "seriyi" : "turu"} başlatacak
           </div>
         )}
         <p className="m-status ellipsis">{status}</p>
