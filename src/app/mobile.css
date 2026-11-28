@@ -85,17 +85,10 @@
 .m-pad .loader-art { width: min(200px, 55%); }
 .m-pad .loader-text { font-size: 18px; }
 .m-pad .badge-win { font-size: 34px; }
-.m-pad.flash::after { top: 10px; font-size: 16px; }
+.m-pad .pad-flash { top: 10px; font-size: 16px; }
+.m-pad .pad-nav { width: 36px; height: 44px; font-size: 26px; }
 
-.m-tiles { flex: none; }
-.m-tiles .tiles { gap: 3px; }
-.m-tiles .tile-gap { width: 8px; }
-.m-tiles .tile {
-  width: min(32px, calc((100cqw - 4px) / var(--n, 8) - 3px));
-  height: min(38px, calc(((100cqw - 4px) / var(--n, 8) - 3px) * 1.2));
-  font-size: min(20px, calc((100cqw / var(--n, 8)) * 0.6));
-  border-width: 2.5px; border-radius: 7px; box-shadow: 0 2px 0 var(--ink);
-}
+.m-tiles { flex: none; display: flex; justify-content: center; }
 .m-chips { flex: none; justify-content: flex-start; min-height: 28px; }
 .m-chips .chip { font-size: 14px; padding: 2px 10px; }
 
@@ -162,7 +155,6 @@
 .m-round.kb .m-board { padding: 6px; gap: 5px; }
 .m-round.kb .m-board-head, .m-round.kb .m-chips { display: none; }
 .m-round.kb .m-pad { min-height: 0; }
-.m-round.kb .m-tiles .tile { height: min(30px, calc(((100cqw - 4px) / var(--n, 8) - 3px) * 1.1)); }
 .m-round.kb .m-controls { padding: 8px; gap: 6px; }
 
 /* landscape phone: drawings left, controls right */
@@ -184,6 +176,15 @@
   .page .row .btn { padding: 0 14px; }
   .logo { font-size: 38px; text-align: center; }
 }
+
+/* match word pick on phones: follows the visible area, the word field stays above the keyboard */
+.m-pick .matchpick { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; gap: 12px; padding: 4px 0 10px; }
+.m-pick .matchpick-title { font-size: 32px; }
+.m-pick .matchpick .card { padding: 14px; gap: 10px; }
+.m-pick .locked-word { font-size: 26px; }
+.m-pick.kb .matchpick { gap: 8px; }
+.m-pick.kb .matchpick-title, .m-pick.kb .matchpick > p, .m-pick.kb .lock-status, .m-pick.kb .locked-card { display: none; }
+.m-pick.kb .pick-card { padding: 10px; gap: 8px; }
 
 /* tur / round strip under the phone header (from tur-demo) */
 .m-subbar { display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; }

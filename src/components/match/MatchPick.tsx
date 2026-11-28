@@ -17,6 +17,7 @@ export function MatchPick({
   setCustomWord,
   suggest,
   pick,
+  autoFocus = true,
 }: {
   state: RoomState;
   playerId: string | undefined;
@@ -27,6 +28,8 @@ export function MatchPick({
   setCustomWord: (v: string) => void;
   suggest: () => void;
   pick: (w: string) => void;
+  /** Off on phones: focusing by itself would open the keyboard over the suggestions. */
+  autoFocus?: boolean;
 }) {
   const now = useNow(100);
   const m = state.match!;
@@ -84,7 +87,16 @@ export function MatchPick({
               onChange={(e) => setCustomWord(e.target.value)}
               placeholder="ya da kendin yaz"
               maxLength={40}
-              autoFocus
+              autoFocus={autoFocus}
+              enterKeyHint="done"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              // Once the keyboard is up, make sure the field is in the visible part.
+              onFocus={(e) => {
+                const el = e.currentTarget;
+                setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
+              }}
             />
             <button className="btn" disabled={!customWord.trim()}>
               Kilitle

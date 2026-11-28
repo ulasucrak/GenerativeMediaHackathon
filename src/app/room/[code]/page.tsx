@@ -12,7 +12,8 @@ import { IconClock, IconCrown, IconDouble, IconMute, IconSound } from "@/compone
 import { SettingsPanel } from "@/components/SettingsPanel";
 import type { JokerType } from "@/shared/types";
 import { JokerCard } from "@/components/JokerCard";
-import { MobileRoom } from "@/components/mobile/MobileRoom";
+import { MobilePick, MobileRoom } from "@/components/mobile/MobileRoom";
+import { heatText } from "@/components/GuessChip";
 import { Interstitials } from "@/components/match/Interstitials";
 import { MatchPick } from "@/components/match/MatchPick";
 import { Scoreboard } from "@/components/match/Scoreboard";
@@ -254,14 +255,43 @@ export default function RoomPage() {
           ? `Kazanan: ${state.players.find((p) => p.id === state.winnerIds[0])?.name ?? ""}`
           : "Kimse bilemedi";
 
+  // Hot/cold: once my latest wrong guess has been rated, say so next to the "not it" message.
+  const myLastGuess = myTarget?.guesses.filter((g) => g.playerId === playerId).at(-1);
+  const heat = heatText(myLastGuess);
+  const feedbackText = feedback && heat && myLastGuess && feedback.startsWith(`“${myLastGuess.text}”`) ? `“${myLastGuess.text}” değil · ${heat}` : feedback;
+
   const overlays = (
     <Interstitials state={state} playerId={playerId} isHost={isHost} onNext={() => socket.emit("round:next")} />
   );
   const scoreValue = (pl: PlayerPublic) => (match ? (match.wins[pl.id] ?? 0) : pl.score);
-  const level = myTarget ? myTarget.levels[Math.max(0, myTarget.revealedCount - 1)] : undefined;
 
   // Match mode: tur intro and word pick have their own screen (desktop and phone).
   if (match && (match.phase === "turIntro" || match.phase === "wordPick")) {
+    const matchPick = (
+      <MatchPick
+        {...{ state, playerId, myWord, suggestions, loadingWords, customWord, setCustomWord, suggest }}
+        autoFocus={!isMobile}
+        pick={(w) => {
+          pick(w);
+          setCustomWord("");
+        }}
+      />
+    );
+    // Phones: a screen that follows the visible area, so the word field stays above the keyboard.
+    if (isMobile)
+      return (
+        <>
+          <MobilePick>
+            <header className="m-top">
+              <span className="pill m-pill tur">Tur {match.turNo}</span>
+              <span className="m-logo" />
+              <Scoreboard players={state.players} meId={playerId} value={scoreValue} compact />
+            </header>
+            {matchPick}
+          </MobilePick>
+          {overlays}
+        </>
+      );
     return (
       <>
         <div className="screen">
@@ -272,16 +302,10 @@ export default function RoomPage() {
             </div>
             <div className="row" />
             <div className="row right">
-              <Scoreboard players={state.players} meId={playerId} value={scoreValue} compact={isMobile} />
+              <Scoreboard players={state.players} meId={playerId} value={scoreValue} />
             </div>
           </header>
-          <MatchPick
-            {...{ state, playerId, myWord, suggestions, loadingWords, customWord, setCustomWord, suggest }}
-            pick={(w) => {
-              pick(w);
-              setCustomWord("");
-            }}
-          />
+          {matchPick}
           <div />
         </div>
         {overlays}
@@ -295,7 +319,8 @@ export default function RoomPage() {
       <MobileRoom
         {...{ state, playerId, me, opponent, isHost, hostName, joinUrl, baseUrl, canStart, waitingForOpponent, error, muted }}
         {...{ myWord, suggestions, loadingWords, customWord, setCustomWord, suggest, pick }}
-        {...{ myTarget, myOwn, roundOpen, canGuess, guessesLeft, guessesMax, iWon, resultText, guess, setGuess, submitGuess, playJoker, feedback }}
+        {...{ myTarget, myOwn, roundOpen, canGuess, guessesLeft, guessesMax, iWon, resultText, guess, setGuess, submitGuess, playJoker }}
+        feedback={feedbackText}
         toggleMute={() => {
           setMuted(!muted);
           setMutedState(!muted);
@@ -316,10 +341,7 @@ export default function RoomPage() {
         <span className="logo-sm">Çizgi Düellosu</span>
         <span className="pill tur">Tur {match ? match.turNo : Math.max(1, state.round)}</span>
         {inRound && myTarget ? (
-          <span className="pill level">
-            {state.mode === "match" ? "Round" : "Adım"} {Math.max(1, myTarget.revealedCount)}
-            {level ? ` · ${level}` : ""}
-          </span>
+          <span className="pill level">Adım {Math.max(1, myTarget.revealedCount)}</span>
         ) : (
           <span className="pill">{state.mode === "duel" ? "Düello" : state.mode === "match" ? `Maç · BO${state.settings.winsNeeded * 2 - 1}` : "Parti"}</span>
         )}
@@ -331,7 +353,7 @@ export default function RoomPage() {
             label={
               state.boards.length && state.boards.every((b) => b.revealedCount >= b.totalStages)
                 ? "Son tahmin süresi"
-                : `Sonraki ${state.mode === "match" ? "round" : "parça"} · ${state.mode === "match" ? "Round" : "Adım"} ${myTarget?.revealedCount ?? 1}/${myTarget?.totalStages ?? 5}`
+                : `Sonraki parça · Adım ${myTarget?.revealedCount ?? 1}/${myTarget?.totalStages ?? 5}`
             }
           />
         )}
@@ -431,8 +453,8 @@ export default function RoomPage() {
             <div className="chunk card peach">
               <h3>Maç modu · BO{state.settings.winsNeeded * 2 - 1}</h3>
               <p>
-                Her turda ikiniz de {state.settings.pickSeconds} saniyede bir kelime seçersiniz. AI kelimeyi round round
-                detaylandırarak çizer: çizgi, gölge, ortam, renk, işaret. Rakibinin kelimesini ilk bilen turu alır.
+                Her turda ikiniz de {state.settings.pickSeconds} saniyede bir kelime seçersiniz. AI kelimeyi düellodaki gibi
+                parça parça çizer. Rakibinin kelimesini ilk bilen turu alır.
               </p>
               <div className="rules">
                 <strong className="disp">Nasıl kazanılır?</strong>
@@ -514,7 +536,7 @@ export default function RoomPage() {
             role={myTarget.ownerId === "ai" ? "AI'ın kelimesini tahmin ediyorsun" : "Rakibinin kelimesini tahmin ediyorsun"}
             guessesLabel="Tahminlerin"
             showJokerResults
-            hideTiles={state.mode === "match"}
+            browsable
             scoreValue={match ? scoreValue(me!) : undefined}
             winText={state.phase === "finished" && iWon ? "Bildin!" : null}
           />
@@ -529,7 +551,6 @@ export default function RoomPage() {
             role="Senin kelimeni tahmin ediyor"
             knownWord={myWord}
             guessesLabel={`${opponent?.name ?? "Rakip"} tahminleri`}
-            hideTiles={state.mode === "match"}
             scoreValue={match && opponent ? scoreValue(opponent) : undefined}
             winText={state.phase === "finished" && opponent && state.winnerIds.includes(opponent.id) ? "Bildi!" : null}
           />
@@ -568,8 +589,8 @@ export default function RoomPage() {
               ))}
             </span>
             <span className="ellipsis">
-              {feedback && state.phase !== "lobby"
-                ? feedback
+              {feedbackText && state.phase !== "lobby"
+                ? feedbackText
                 : roundOpen
                   ? guessesLeft > 0
                     ? `Bu çizim adımında ${guessesLeft} tahmin hakkın var. Yeni parça gelince hakkın yenilenir.`

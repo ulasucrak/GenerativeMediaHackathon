@@ -49,7 +49,7 @@ export default function Home() {
           <p>Ekranında QR kod çıkar, arkadaşın telefonuyla okutup katılır.</p>
           <div className="row wrap" style={{ marginTop: "auto" }}>
             <button className="btn" onClick={() => create("duel")}>Düello (1v1)</button>
-            <button className="btn white" onClick={() => create("match")}>Maç (BO3)</button>
+            <button className="btn white" onClick={() => create("match")}>Maç (BO3 / BO5)</button>
             <button className="btn white" onClick={() => create("party")}>Parti</button>
           </div>
         </div>

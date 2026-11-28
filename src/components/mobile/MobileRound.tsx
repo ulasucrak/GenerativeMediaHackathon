@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { BoardPublic, PlayerPublic } from "@/shared/types";
 import { Avatar } from "@/components/Avatar";
-import { DrawingLoader } from "@/components/DrawingLoader";
-import { LetterTiles } from "@/components/LetterTiles";
+import { GuessChip } from "@/components/GuessChip";
+import { PadArt } from "@/components/PadArt";
 import { StepTimer } from "@/components/StepTimer";
 import { JokerCard } from "@/components/JokerCard";
 import { IconClock, IconDouble, IconSound } from "@/components/Icons";
@@ -46,6 +46,7 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
           ? "AI'ın kelimesini tahmin ediyorsun"
           : "Rakibinin kelimesini tahmin et",
       knownWord: mine ? p.myWord : null,
+      browsable: !mine,
       win: finished
         ? mine
           ? opponent && state.winnerIds.includes(opponent.id)
@@ -84,7 +85,7 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
         <ScoreChip player={me} me value={state.match?.wins[me?.id ?? ""]} />
         <div className="m-center">
           {state.phase === "revealing" ? (
-            <StepTimer until={state.nextRevealAt} label={allDone ? "Son süre" : `${state.mode === "match" ? "Round" : "Adım"} ${step}/${total}`} />
+            <StepTimer until={state.nextRevealAt} label={allDone ? "Son süre" : `Adım ${step}/${total}`} />
           ) : (
             <span className="pill m-pill">{finished ? `Tur ${Math.max(1, state.round)} bitti` : "Çiziliyor…"}</span>
           )}
@@ -101,8 +102,7 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
         <span className="pill m-pill tur">Tur {state.match?.turNo ?? Math.max(1, state.round)}</span>
         {myTarget && myTarget.revealedCount > 0 && (
           <span className="pill m-pill level">
-            {state.mode === "match" ? "Round" : "Adım"} {myTarget.revealedCount}/{myTarget.totalStages}
-            {myTarget.levels[myTarget.revealedCount - 1] ? ` · ${myTarget.levels[myTarget.revealedCount - 1]}` : ""}
+            Adım {myTarget.revealedCount}/{myTarget.totalStages}
           </span>
         )}
         {state.match && <span className="m-subbar-score">BO{state.match.winsNeeded * 2 - 1}</span>}
@@ -168,7 +168,8 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
             className="m-guess"
             onSubmit={(e) => {
               e.preventDefault();
-              p.submitGuess();
+              // No guess left on this step: keep what was typed for the next one.
+              if (p.canGuess) p.submitGuess();
               // keep the keyboard up for the next try
               input.current?.focus();
             }}
@@ -179,7 +180,8 @@ export function MobileRound(p: MobileRoomProps & { keyboard: boolean }) {
               value={p.guess}
               onChange={(e) => p.setGuess(e.target.value)}
               placeholder={placeholder}
-              disabled={!p.canGuess}
+              // Never disabled during a round: a disabled field drops the focus and the
+              // phone closes the keyboard in the middle of typing.
               maxLength={64}
               enterKeyHint="send"
               autoComplete="off"
@@ -253,19 +255,20 @@ interface BoardInfo {
   color: "peach" | "mint";
   role: string;
   knownWord: string | null;
+  /** Earlier steps can be looked at again (the drawing you guess). */
+  browsable: boolean;
   win: string | null;
 }
 
-/** Large notebook page with step pips, letter tiles and the latest guesses. */
-function BigBoard({ board, color, role, knownWord, win }: BoardInfo) {
-  const current = board.stages[board.stages.length - 1];
+/** Large notebook page with step pips, the word once known and the latest guesses. */
+function BigBoard({ board, color, role, knownWord, browsable, win }: BoardInfo) {
   const [flashKey, setFlashKey] = useState(0);
   const seen = useRef(board.revealedCount);
   useEffect(() => {
     if (board.revealedCount > seen.current && board.revealedCount > 1 && !board.word) setFlashKey((k) => k + 1);
     seen.current = board.revealedCount;
   }, [board.revealedCount, board.word]);
-  const letters = board.wordPattern.reduce((a, b) => a + b, 0) + board.wordPattern.length - 1;
+  const shownWord = board.word ?? knownWord;
   return (
     <section className={`chunk m-board ${color}`}>
       <div className="m-board-head">
@@ -276,34 +279,31 @@ function BigBoard({ board, color, role, knownWord, win }: BoardInfo) {
           ))}
         </span>
       </div>
-      <div className={flashKey ? "pad m-pad flash" : "pad m-pad"} key={flashKey}>
+      <div className="pad m-pad">
         <div className="pad-art">
-          {current?.imageUrl ? (
-            <img src={current.imageUrl} alt="AI çizimi" />
-          ) : (
-            <DrawingLoader ready={board.readyCount} total={board.totalStages} />
-          )}
+          <PadArt board={board} browsable={browsable} />
         </div>
+        {flashKey > 0 && (
+          <span className="pad-flash" key={flashKey}>
+            Yeni parça!
+          </span>
+        )}
         {win && (
           <div className="win-layer">
             <div className="badge-win">{win}</div>
           </div>
         )}
       </div>
-      <div className="m-tiles" style={{ "--n": letters } as React.CSSProperties}>
-        {board.levels.length ? (
-          // Match mode (ladder drawings): no letter tiles, just the word once known.
-          (board.word ?? knownWord) && <span className="tile-word">{(board.word ?? knownWord)!.toLocaleUpperCase("tr")}</span>
-        ) : (
-          <LetterTiles pattern={board.wordPattern} word={board.word ?? knownWord} open={!!board.word} />
-        )}
-      </div>
+      {/* No letter tiles: the word's length is not given away. */}
+      {shownWord && (
+        <div className="m-tiles">
+          <span className="tile-word">{shownWord.toLocaleUpperCase("tr")}</span>
+        </div>
+      )}
       {board.guesses.length > 0 && (
         <div className="chips m-chips">
-          {board.guesses.slice(-5).map((g, i) => (
-            <span key={`${board.guesses.length - 5 + i}-${g.text}`} className="chip">
-              {g.text}
-            </span>
+          {board.guesses.slice(-4).map((g, i) => (
+            <GuessChip key={`${board.guesses.length - 4 + i}-${g.text}`} guess={g} />
           ))}
         </div>
       )}

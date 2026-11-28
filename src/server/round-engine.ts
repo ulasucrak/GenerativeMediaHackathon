@@ -11,8 +11,7 @@
  */
 import { nanoid } from "nanoid";
 import { DEFAULT_SETTINGS, EXTRA_TIME_MS, JOKERS, type GameSettings, type JokerStatus } from "../shared/types";
-import type { DrawingStyle } from "../shared/types";
-import type { BoardPublic, GameMode, GuessResult, JokerType, RoundPhase } from "../shared/types";
+import type { BoardPublic, GameMode, GuessPublic, GuessResult, JokerType, RoundPhase } from "../shared/types";
 import * as falApi from "./fal";
 import { DrawingJob } from "./drawing-job";
 
@@ -34,7 +33,6 @@ export interface BoardSpec {
   guesserIds: string[];
   /** Pre-started generation for this word, if any (see Room.pickWord). */
   job?: DrawingJob;
-  style?: DrawingStyle;
 }
 
 interface Board {
@@ -44,7 +42,7 @@ interface Board {
   guesserIds: string[];
   job: DrawingJob;
   revealedCount: number;
-  guesses: { playerId: string; text: string }[];
+  guesses: GuessPublic[];
   solvedBy: string[]; // party mode: several players can solve
   hintText?: string;
   audioUrl?: string;
@@ -55,6 +53,9 @@ export interface RoundCallbacks {
   onLog: (line: string) => void;
   onScore: (playerId: string, points: number) => void;
 }
+
+/** A guess must be this many points away from the previous one to count as warmer/colder. */
+const HEAT_TREND_MARGIN = 5;
 
 const JOKER_NAMES: Record<JokerType, string> = {
   doubleGuess: "Çift tahmin",
@@ -106,7 +107,7 @@ export class RoundEngine {
       job:
         s.job && !s.job.error && s.job.stageCount === this.settings.stages
           ? s.job
-          : new DrawingJob(s.word, this.settings.stages, s.style ?? "doodle"),
+          : new DrawingJob(s.word, this.settings.stages),
       revealedCount: 0,
       guesses: [],
       solvedBy: [],
@@ -238,8 +239,10 @@ export class RoundEngine {
 
     const correct = normalizeGuess(guess) === normalizeGuess(board.word);
     if (!correct) {
-      board.guesses = [...board.guesses.slice(-19), { playerId, text: guess }];
+      const entry: GuessPublic = { playerId, text: guess };
+      board.guesses = [...board.guesses.slice(-19), entry];
       this.cb.onChange();
+      void this.rateGuess(board, entry);
       return { ...base, correct: false, guessesLeft };
     }
 
@@ -255,6 +258,24 @@ export class RoundEngine {
       else this.cb.onChange();
     }
     return { ...base, correct: true, guessesLeft };
+  }
+
+  /**
+   * Hot/cold: rate a wrong guess against the secret word (LLM, ~1-2 s, in the
+   * background) and compare it with the same player's previous guess on this board.
+   */
+  private async rateGuess(board: Board, entry: GuessPublic): Promise<void> {
+    const earlier = board.guesses.filter((g) => g !== entry && g.playerId === entry.playerId && g.heat !== undefined);
+    try {
+      const heat = await falApi.guessHeat(board.word, entry.text, earlier.map((g) => ({ text: g.text, heat: g.heat! })));
+      if (this.disposed) return;
+      entry.heat = heat;
+      const prev = earlier.at(-1);
+      if (prev) entry.trend = heat > prev.heat! + HEAT_TREND_MARGIN ? "warmer" : heat < prev.heat! - HEAT_TREND_MARGIN ? "colder" : "same";
+      this.cb.onChange();
+    } catch (err) {
+      console.warn("[heat]", (err as Error).message);
+    }
   }
 
   jokers(playerId: string): Record<JokerType, JokerStatus> {
@@ -342,8 +363,6 @@ export class RoundEngine {
       totalStages: b.job.stages.length || STAGES_PER_WORD,
       readyCount: b.job.readyCount,
       genStatus: b.job.status,
-      levels: b.job.levels,
-      wordPattern: b.word.trim().split(/\s+/).map((w) => [...w].length),
       guesses: b.guesses,
       word: finished ? b.word : undefined,
       solvedBy: b.solvedBy[0],

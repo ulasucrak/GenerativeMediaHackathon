@@ -91,3 +91,41 @@ test("settings: guesses per step and jokers off", async () => {
   assert.ok(e.nextRevealAt! - Date.now() > 15000);
   e.dispose();
 });
+
+test("wrong guesses get a hot/cold rating compared with the player's previous guess", async () => {
+  const e = new RoundEngine(
+    "duel",
+    [
+      { ownerId: "a", word: "kaktüs", guesserIds: ["b"] },
+      { ownerId: "b", word: "deniz feneri", guesserIds: ["a"] },
+    ],
+    { onChange: () => {}, onLog: () => {}, onScore: () => {} },
+    { guessesPerStep: 3 },
+  );
+  await e.start();
+  const target = e.publicBoards()[1].id;
+  const rated = () => new Promise((r) => setTimeout(r, 20));
+  // Mock rating = shared letter pairs with "deniz feneri".
+  e.guess("a", target, "araba");
+  await rated();
+  e.guess("a", target, "deniz");
+  await rated();
+  e.guess("a", target, "zebra");
+  await rated();
+  const [g1, g2, g3] = e.publicBoards()[1].guesses;
+  assert.equal(typeof g1.heat, "number");
+  assert.equal(g1.trend, undefined, "nothing to compare the first guess with");
+  assert.ok(g2.heat! > g1.heat!);
+  assert.equal(g2.trend, "warmer");
+  assert.equal(g3.trend, "colder");
+  e.dispose();
+});
+
+test("boards do not give away the length of the word", async () => {
+  const { e } = await duel();
+  for (const b of e.publicBoards()) {
+    assert.equal(b.word, undefined);
+    assert.ok(!("wordPattern" in b));
+  }
+  e.dispose();
+});

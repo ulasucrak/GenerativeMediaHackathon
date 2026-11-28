@@ -12,7 +12,11 @@ export function SettingsPanel({
   editable: boolean;
   onChange: (patch: Partial<GameSettings>) => void;
 }) {
-  const seg = <K extends "stepSeconds" | "stages" | "guessesPerStep" | "pickSeconds" | "winsNeeded">(key: K, label: string, suffix = "") => (
+  const seg = <K extends "stepSeconds" | "stages" | "guessesPerStep" | "pickSeconds" | "winsNeeded">(
+    key: K,
+    label: string,
+    fmt: (v: number) => string = String,
+  ) => (
     <div className="setting">
       <span className="setting-label">{label}</span>
       <div className="seg" role="radiogroup" aria-label={label}>
@@ -25,8 +29,7 @@ export function SettingsPanel({
             disabled={!editable}
             onClick={() => onChange({ [key]: v } as Partial<GameSettings>)}
           >
-            {v}
-            {suffix}
+            {fmt(v)}
           </button>
         ))}
       </div>
@@ -35,10 +38,10 @@ export function SettingsPanel({
   return (
     <div className="settings">
       <strong className="disp">Ayarlar{editable ? "" : " (oda sahibi değiştirir)"}</strong>
-      {mode === "match" && seg("winsNeeded", "Kazanmak için tur")}
+      {mode === "match" && seg("winsNeeded", "Maç uzunluğu", (v) => `BO${v * 2 - 1}`)}
       {mode === "match" && seg("pickSeconds", "Kelime seçme (sn)")}
-      {seg("stepSeconds", mode === "match" ? "Round süresi (sn)" : "Adım süresi (sn)")}
-      {seg("stages", mode === "match" ? "Round sayısı" : "Parça sayısı")}
+      {seg("stepSeconds", "Adım süresi (sn)")}
+      {seg("stages", "Parça sayısı")}
       {seg("guessesPerStep", "Adım başı tahmin")}
       <div className="setting">
         <span className="setting-label">Jokerler</span>

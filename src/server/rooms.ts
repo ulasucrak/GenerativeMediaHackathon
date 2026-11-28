@@ -44,14 +44,9 @@ export class Room {
     return this.mode === "party" ? 30 : 2;
   }
 
-  /** Drawing style of this room's words. */
-  get style() {
-    return this.mode === "match" ? ("ladder" as const) : ("doodle" as const);
-  }
-
   /* ------------------------------ match mode ------------------------------ */
   // Best-of series ported from tur-demo: Tur intro → word pick (timed) → rounds
-  // (our round engine, ladder drawings) → curtain with score → next tur / match end.
+  // (our round engine, same drawings as a duel) → curtain with score → next tur / match end.
 
   match: MatchPublic | null = null;
   private matchTimer: NodeJS.Timeout | null = null;
@@ -112,7 +107,7 @@ export class Room {
     if (w !== p.pickedWord) {
       p.pickedWord = w;
       p.job?.cancel();
-      p.job = new DrawingJob(w, this.settings.stages, this.style);
+      p.job = new DrawingJob(w, this.settings.stages);
     }
     const locked = new Set(this.match.lockedIds);
     locked.add(playerId);
@@ -130,7 +125,7 @@ export class Room {
       if (p.pickedWord) continue;
       const [w] = await falApi.suggestWords(1).catch(() => ["kedi"]);
       p.pickedWord = w;
-      p.job = new DrawingJob(w, this.settings.stages, this.style);
+      p.job = new DrawingJob(w, this.settings.stages);
     }
     await this.startRound(true);
   }
@@ -192,7 +187,7 @@ export class Room {
     p.pickedWord = w;
     // Start drawing right away so the chain is (mostly) ready when the round starts.
     p.job?.cancel();
-    p.job = w ? new DrawingJob(w, this.settings.stages, this.style) : null;
+    p.job = w ? new DrawingJob(w, this.settings.stages) : null;
     this.phase = "picking";
     this.broadcast(this);
   }
@@ -207,7 +202,7 @@ export class Room {
       for (const p of this.players.values()) {
         if (!p.pickedWord) continue;
         p.job?.cancel();
-        p.job = new DrawingJob(p.pickedWord, next.stages, this.style);
+        p.job = new DrawingJob(p.pickedWord, next.stages);
       }
     }
     this.broadcast(this);
@@ -231,8 +226,8 @@ export class Room {
     if (this.mode !== "party") {
       const [a, b] = ps;
       specs = [
-        { ownerId: a.id, word: a.pickedWord!, guesserIds: [b.id], job: a.job ?? undefined, style: this.style },
-        { ownerId: b.id, word: b.pickedWord!, guesserIds: [a.id], job: b.job ?? undefined, style: this.style },
+        { ownerId: a.id, word: a.pickedWord!, guesserIds: [b.id], job: a.job ?? undefined },
+        { ownerId: b.id, word: b.pickedWord!, guesserIds: [a.id], job: b.job ?? undefined },
       ];
     } else {
       const [word] = await falApi.suggestWords(1);

@@ -21,13 +21,17 @@ export function useIsMobile(): boolean {
  * and exposes it as CSS vars --vvh / --vvt so a fixed layout can sit above the keyboard.
  * Returns true while the keyboard seems to be open.
  */
+// Tallest visible height seen per orientation = the screen without a keyboard (some
+// browsers shrink innerHeight too). Kept for the whole page, not per screen: a screen
+// that opens while the keyboard is already up (the round starting right after you
+// typed your word) must still know the keyboard is open.
+const tallest: Record<string, number> = {};
+
 export function useVisualViewport(): boolean {
   const [keyboard, setKeyboard] = useState(false);
   useEffect(() => {
     const vv = window.visualViewport;
     const root = document.documentElement;
-    // Tallest height seen per orientation = screen without keyboard (Android may shrink innerHeight too).
-    const tallest: Record<string, number> = {};
     const update = () => {
       const h = vv?.height ?? window.innerHeight;
       root.style.setProperty("--vvh", `${h}px`);

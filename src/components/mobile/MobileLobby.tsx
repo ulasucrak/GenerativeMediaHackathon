@@ -136,8 +136,8 @@ export function MobileLobby(p: MobileRoomProps) {
               <>
                 <h3>Maç modu · BO{state.settings.winsNeeded * 2 - 1}</h3>
                 <p className="m-sub">
-                  Her turda {state.settings.pickSeconds} sn içinde kelime seçersiniz. AI round round detaylandırarak çizer: çizgi, gölge,
-                  ortam, renk, işaret. {state.settings.winsNeeded} turu ilk alan kazanır.
+                  Her turda {state.settings.pickSeconds} sn içinde kelime seçersiniz. AI kelimeyi düellodaki gibi parça parça çizer.{" "}
+                  {state.settings.winsNeeded} turu ilk alan kazanır.
                 </p>
               </>
             ) : (

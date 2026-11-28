@@ -47,6 +47,15 @@ export interface MobileRoomProps {
   lobbyExtra?: React.ReactNode;
 }
 
+/**
+ * Phone shell for the match word pick. It follows the visible part of the screen,
+ * so the word field stays above the on-screen keyboard instead of ending up under it.
+ */
+export function MobilePick({ children }: { children: React.ReactNode }) {
+  const keyboard = useVisualViewport();
+  return <div className={`m-screen m-pick${keyboard ? " kb" : ""}`}>{children}</div>;
+}
+
 /** Dedicated phone layout for the room: same data and actions as desktop, different screens. */
 export function MobileRoom(props: MobileRoomProps) {
   const keyboard = useVisualViewport();

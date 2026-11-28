@@ -2,7 +2,7 @@
 /**
  * Between-round scenes, ported from tur-demo and restyled in Pastel Arena:
  *  - TurIntro: big "Tur N", VS with avatars and tur wins (match mode)
- *  - StepIntro: "Round N · Gölge" / "Adım N" flies in and up when a new step opens
+ *  - StepIntro: "Adım N" flies in and up when a new step opens
  *  - Curtain: drapes close at the end of a tur/round, card with result, score and words
  */
 import { useEffect, useRef, useState } from "react";
@@ -68,13 +68,10 @@ function StepIntro({ state, playerId }: Props) {
     if (step === 0) last.current = 0;
   }, [step]);
   if (!shown || !target) return null;
-  const level = target.levels[shown - 1];
-  const label = state.mode === "match" ? `Round ${shown}` : `Adım ${shown}`;
   return (
     <div className="intro-overlay soft" style={{ "--dur": "1500ms", "--delay": "0ms" } as React.CSSProperties}>
       <div className="intro-title fly small-fly">
-        {label}
-        {level && <small>{level}</small>}
+        Adım {shown}
       </div>
     </div>
   );
@@ -101,7 +98,7 @@ function Curtain({ state, playerId, isHost, onNext }: Props) {
   const winner = players.find((x) => x.id === winnerId);
   const champ = m?.matchWinnerId ? players.find((x) => x.id === m.matchWinnerId) : undefined;
   const step = m?.lastTur?.step ?? state.boards.find((b) => b.solvedBy === winnerId)?.revealedCount ?? 0;
-  const stepWord = state.mode === "match" ? "Round" : "Adım";
+  const stepWord = "Adım";
   const sentence = winner
     ? `${winner.id === playerId ? "Sen" : winner.name}, ${stepWord} ${step}'${locSuffix(step)} bildi${winner.id === playerId ? "n" : ""}!`
     : "Kimse bilemedi, berabere";

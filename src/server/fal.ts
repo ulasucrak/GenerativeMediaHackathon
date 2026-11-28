@@ -162,74 +162,6 @@ async function edit(imageUrl: string, prompt: string, model = models.edit): Prom
   return data.images[0].url;
 }
 
-/* ---------------- detail ladder (match mode, ported from tur-demo) ---------------- */
-
-export interface LadderPlan {
-  english: string;
-  r1: string;
-  r2: string;
-  r3: string;
-  r4: string;
-  r5_target: string;
-  r5_detail: string;
-}
-
-const LADDER_MODEL = process.env.FAL_LADDER_MODEL || "google/nano-banana-2.1/edit";
-const NO_TEXT =
-  "Absolutely no text, letters, numbers, logos or brand names anywhere: signs, posters, screens, labels and packaging must be blank.";
-
-/** "Art director" plan: one evolving image over 5 levels, each making the word easier. */
-export async function planLadder(word: string): Promise<LadderPlan> {
-  if (MOCK_MODE) return { english: word, r1: "parça 1", r2: "parça 2", r3: "ortam", r4: "renk", r5_target: "detay", r5_detail: "yakın plan" };
-  const out = await llm(
-    `Secret word: "${word}" (may be Turkish; translate to English first).
-The AI will draw ONE evolving image over 5 rounds. Each round adds to the previous image and makes the word EASIER to guess.
-Round 1 must be HARD: one object only loosely ASSOCIATED with the word. It must NOT be the word itself, a part of it,
-or its single most iconic symbol (bad: "coffee bean" for coffee, "film reel" for cinema; good: "a small saucer", "a folded ticket stub").
-Round rules (fixed by the game):
-- R1 line art: that one indirect object, thin black outlines only.
-- R2 shading: add grey shading/volume, plus ONE more associated object (a bit more telling).
-- R3 environment: add the surrounding place/background that clearly hints at the word.
-- R4 color: color the whole scene; say which key colors to use.
-- R5 pointing: a red circle + arrow on a CONCRETE, already visible, very telling object, and a magnified inset showing
-  a specific close-up detail of it (never an empty area, a blank surface or a light effect).
-Never use text, letters, numbers, logos or signs in any step.
-Return JSON: {"english":"...","r1":"<object to draw>","r2":"<object to add>","r3":"<environment to add>","r4":"<coloring instructions>","r5_target":"<what to circle>","r5_detail":"<close-up detail for the inset>"}`,
-    "You are the art director of a Pictionary-style guessing game. You always answer with a single JSON object, no prose.",
-  );
-  return extractJson<LadderPlan>(out);
-}
-
-const LADDER: ((p: LadderPlan) => string)[] = [
-  (p) => `On this blank white paper draw ONLY: ${p.r1}. Simple thin black pen line art, outlines only, no shading, no color, no background, centered, medium size. ${NO_TEXT}`,
-  (p) => `Keep every existing line exactly as it is, same position. Add soft grey pencil shading and volume to what is drawn, and add: ${p.r2}, in the same black-and-white pencil style. Still no color and no background. ${NO_TEXT}`,
-  (p) => `Keep everything already drawn exactly in place. Add the surrounding environment and background: ${p.r3}. Same black-and-white shaded pencil style, no color yet. ${NO_TEXT}`,
-  (p) => `Keep the composition and every object exactly in place. Now color the entire scene: ${p.r4}. Keep the hand-drawn look. ${NO_TEXT}`,
-  (p) => `Keep the colored scene exactly as it is. Draw a thick red circle around ${p.r5_target} with a red arrow pointing at it, and add a round magnified inset bubble in the top-right corner showing a close-up of ${p.r5_detail}. ${NO_TEXT}`,
-];
-
-/** Short label per level for the stage list (also what the round intro shows). */
-export function ladderPartLabels(p: LadderPlan): string[] {
-  return [p.r1, p.r2, p.r3, p.r4, `${p.r5_target} (yakın plan)`];
-}
-
-/** Draw one ladder level on top of the previous image (or the blank canvas). */
-export async function ladderStep(prevUrl: string | null, level: number, plan: LadderPlan): Promise<string> {
-  if (MOCK_MODE) {
-    await new Promise((r) => setTimeout(r, Number(process.env.MOCK_STEP_MS ?? 0)));
-    return mockImage(`${LEVEL_LABELS[level]}`, level + 1);
-  }
-  const data = await run<{ images: { url: string }[] }>(LADDER_MODEL, {
-    image_urls: [prevUrl ?? (await getBlankCanvas())],
-    prompt: LADDER[level](plan),
-    num_images: 1,
-    output_format: "png",
-  });
-  return data.images[0].url;
-}
-
-const LEVEL_LABELS = ["Çizgi", "Gölge", "Ortam", "Renk", "İşaret"];
-
 /* ---------------- "layers" pipeline (default): one color-coded drawing ---------------- */
 
 /**
@@ -541,6 +473,36 @@ export async function animate(imageUrl: string): Promise<string | null> {
     : { image_url: imageUrl, prompt, duration: "5" };
   const data = await run<{ video: { url: string } }>(models.video, input);
   return data.video.url;
+}
+
+/**
+ * Hot/cold: how close a wrong guess is in meaning to the secret word, 0..100.
+ * Earlier guesses and their scores are passed along so the scale stays consistent
+ * and "warmer / colder than before" means something.
+ */
+export async function guessHeat(word: string, guess: string, earlier: { text: string; heat: number }[] = []): Promise<number> {
+  const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+  if (MOCK_MODE) {
+    // Offline stand-in: shared letter pairs (no meaning involved).
+    const grams = (t: string) => new Set(Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2)));
+    const a = grams(word.toLocaleLowerCase("tr"));
+    const b = grams(guess.toLocaleLowerCase("tr"));
+    const shared = [...a].filter((g) => b.has(g)).length;
+    return clamp((200 * shared) / Math.max(1, a.size + b.size));
+  }
+  const history = earlier.length
+    ? `\nEarlier guesses and the scores they got (stay consistent with them):\n${earlier.slice(-6).map((g) => `- "${g.text}": ${g.heat}`).join("\n")}`
+    : "";
+  const out = await llm(
+    `Secret word: "${word}"${history}\nNew guess: "${guess}"\nScore the new guess.`,
+    `You are the hot/cold judge of a drawing guessing game (words are usually Turkish). Score from 0 to 100 how close the guess is IN MEANING to the secret word:
+95 = the same thing (synonym, or an obvious misspelling of the secret word); 75-90 = a very close relative (same narrow kind, e.g. "kaplan" for "aslan", "motosiklet" for "bisiklet");
+45-70 = same broad category or strongly associated (e.g. "köpek" for "aslan", "tekerlek" for "bisiklet"); 15-40 = only a loose link; 0-10 = unrelated or nonsense.
+Judge meaning, not spelling or word length. Answer with JSON only: {"score": <number>}`,
+  );
+  const score = Number(extractJson<{ score?: number }>(out).score);
+  if (!Number.isFinite(score)) throw new Error(`No heat score for "${guess}"`);
+  return clamp(score);
 }
 
 /** Joker "Sesli ipucu": a short Turkish hint (text + speech) that doesn't say the word. */

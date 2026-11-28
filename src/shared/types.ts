@@ -4,15 +4,8 @@
  */
 
 /** duel: one round per word pick. party: AI picks, everyone guesses.
- *  match: best-of series (Tur → Round) with the detail-ladder drawing (from tur-demo). */
+ *  match: best-of series (BO3 / BO5) of duel rounds, with word pick and scenes between turs. */
 export type GameMode = "duel" | "party" | "match";
-
-/** Drawing styles: doodle = black line steps; ladder = line → shading → setting → color → pointer. */
-export type DrawingStyle = "doodle" | "ladder";
-
-/** Detail-ladder level names (tur-demo) and which levels are used for N rounds. */
-export const LEVEL_NAMES = ["Çizgi", "Gölge", "Ortam", "Renk", "İşaret"] as const;
-export const LADDER_LEVELS: Record<number, number[]> = { 1: [3], 2: [0, 3], 3: [0, 2, 3], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4] };
 
 export type MatchPhase = "turIntro" | "wordPick" | "playing" | "turEnd" | "matchEnd";
 
@@ -63,7 +56,8 @@ export const SETTING_OPTIONS = {
   stages: [3, 4, 5, 6],
   guessesPerStep: [1, 2, 3],
   pickSeconds: [15, 30, 45, 60],
-  winsNeeded: [1, 2, 3],
+  // 2 = BO3, 3 = BO5
+  winsNeeded: [2, 3],
 } as const;
 
 export function sanitizeSettings(input: Partial<GameSettings>, base: GameSettings = DEFAULT_SETTINGS): GameSettings {
@@ -128,17 +122,28 @@ export interface BoardPublic {
   readyCount: number;
   /** What the generator is doing right now (shown while waiting). */
   genStatus: string;
-  /** Level name per stage for the ladder style (e.g. "Gölge"); empty for doodles. */
-  levels: string[];
-  /** Letters per word of the secret, e.g. "deniz feneri" -> [5, 6]. Drives the letter tiles. */
-  wordPattern: number[];
   /** Wrong guesses so far, oldest first (capped). */
-  guesses: { playerId: string; text: string }[];
+  guesses: GuessPublic[];
   /** Only present once the round is finished. */
   word?: string;
   solvedBy?: string;
   hintText?: string;
   audioUrl?: string;
+}
+
+/** A wrong guess with its hot/cold rating (arrives a moment after the guess). */
+export interface GuessPublic {
+  playerId: string;
+  text: string;
+  /** 0..100: how close the guess is in meaning to the secret word. Undefined while being rated. */
+  heat?: number;
+  /** Compared with this player's previous guess on the same drawing. */
+  trend?: "warmer" | "colder" | "same";
+}
+
+/** Absolute hot/cold band of a rated guess. */
+export function heatBand(heat: number): "hot" | "warm" | "cold" {
+  return heat >= 70 ? "hot" : heat >= 40 ? "warm" : "cold";
 }
 
 export interface RoomState {
