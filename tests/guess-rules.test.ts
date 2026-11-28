@@ -46,14 +46,12 @@ test("Çift tahmin gives one extra guess on the current step only", async () => 
   e.dispose();
 });
 
-test("jokers can be used once; animate/audio report status in mock mode", async () => {
+test("jokers can be used once; audio hint works in mock mode", async () => {
   const { e, guessForA } = await duel();
   await e.useJoker("a", guessForA, "audioHint");
   assert.equal(e.jokers("a").audioHint, "used");
   const hint = e.publicBoards().find((b) => b.id === guessForA)!.hintText;
   assert.ok(hint && hint.length > 0);
-  await e.useJoker("a", guessForA, "animate");
-  assert.equal(e.jokers("a").animate, "failed"); // no video in mock mode, surfaced as failed
   await e.useJoker("a", guessForA, "audioHint"); // second use ignored
   assert.equal(e.jokers("a").audioHint, "used");
   e.dispose();
@@ -62,5 +60,34 @@ test("jokers can be used once; animate/audio report status in mock mode", async 
 test("players can't guess their own board", async () => {
   const { e, guessForB } = await duel();
   assert.equal(e.guess("a", guessForB, "kaktüs").rejected, "notYourBoard");
+  e.dispose();
+});
+
+test("+5 saniye pushes the next reveal back by 5 seconds, once", async () => {
+  const { e, guessForA } = await duel();
+  const before = e.nextRevealAt!;
+  await e.useJoker("a", guessForA, "extraTime");
+  assert.equal(e.nextRevealAt! - before, 5000);
+  assert.equal(e.jokers("a").extraTime, "used");
+  await e.useJoker("a", guessForA, "extraTime");
+  assert.equal(e.nextRevealAt! - before, 5000);
+  e.dispose();
+});
+
+test("settings: guesses per step and jokers off", async () => {
+  const e = new RoundEngine(
+    "duel",
+    [
+      { ownerId: "a", word: "kaktüs", guesserIds: ["b"] },
+      { ownerId: "b", word: "gitar", guesserIds: ["a"] },
+    ],
+    { onChange: () => {}, onLog: () => {}, onScore: () => {} },
+    { guessesPerStep: 2, jokers: false, stages: 3, stepSeconds: 20 },
+  );
+  await e.start();
+  assert.deepEqual(e.guessBudget("a"), { left: 2, max: 2 });
+  assert.equal(e.jokers("a").doubleGuess, "off");
+  assert.equal(e.publicBoards()[0].totalStages, 3);
+  assert.ok(e.nextRevealAt! - Date.now() > 15000);
   e.dispose();
 });

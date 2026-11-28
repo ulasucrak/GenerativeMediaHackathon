@@ -56,6 +56,11 @@ export function registerSocketHandlers(io: IO): void {
       room.startRound().catch((err) => socket.emit("room:error", (err as Error).message));
     });
 
+    socket.on("room:settings", (patch) => {
+      if (!room || playerId !== room.hostId) return;
+      room.updateSettings(patch ?? {});
+    });
+
     socket.on("round:next", () => {
       if (!room || playerId !== room.hostId) return;
       room.engine?.dispose();

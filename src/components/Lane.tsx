@@ -17,7 +17,7 @@ interface Props {
   knownWord?: string | null;
   guessesLabel: string;
   winText?: string | null;
-  /** Show animate/hint joker results (only on the lane of the drawing you guess). */
+  /** Show hint joker results (only on the lane of the drawing you guess). */
   showJokerResults?: boolean;
 }
 
@@ -32,10 +32,6 @@ export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel
     if (board.revealedCount > seen.current && board.revealedCount > 1 && !board.word) setFlashKey((k) => k + 1);
     seen.current = board.revealedCount;
   }, [board.revealedCount, board.word]);
-  // The animation belongs to the step it was made from; a new step shows the new drawing.
-  const showVideo = showJokerResults && board.videoUrl && board.videoStep === board.revealedCount && !board.word;
-  // Video often arrives a step or two later (it takes 1–3 min): show it small in the corner.
-  const pipVideo = showJokerResults && board.videoUrl && !showVideo;
   const finished = !!board.word;
   const holes = 9;
   return (
@@ -56,9 +52,7 @@ export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel
           ))}
         </div>
         <div className="pad-art">
-          {showVideo ? (
-            <video src={board.videoUrl} autoPlay loop muted playsInline />
-          ) : current?.imageUrl ? (
+          {current?.imageUrl ? (
             <img src={current.imageUrl} alt="AI çizimi" />
           ) : (
             <DrawingLoader ready={board.readyCount} total={board.totalStages} />
@@ -77,8 +71,6 @@ export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel
             <div className="badge-win">{winText}</div>
           </div>
         )}
-        {showVideo && <span className="pad-tag">Canlandırıldı</span>}
-        {pipVideo && <video className="pip-video" src={board.videoUrl} autoPlay loop muted playsInline title={`Adım ${board.videoStep} canlandırıldı`} />}
       </div>
 
       <LetterTiles pattern={board.wordPattern} word={board.word ?? knownWord} open={finished} />

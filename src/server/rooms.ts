@@ -3,8 +3,8 @@
  * TODO: move to Redis if we ever need more than one instance.
  */
 import { customAlphabet, nanoid } from "nanoid";
-import { GUESSES_PER_STEP, type GameMode, type RoomState } from "../shared/types";
-import { RoundEngine, STAGES_PER_WORD, type BoardSpec } from "./round-engine";
+import { DEFAULT_SETTINGS, sanitizeSettings, type GameMode, type GameSettings, type RoomState } from "../shared/types";
+import { REVEAL_INTERVAL_MS, RoundEngine, STAGES_PER_WORD, type BoardSpec } from "./round-engine";
 import { DrawingJob } from "./drawing-job";
 import * as falApi from "./fal";
 
@@ -28,6 +28,7 @@ export class Room {
   engine: RoundEngine | null = null;
   phase: RoomState["phase"] = "lobby";
   log: string[] = [];
+  settings: GameSettings = sanitizeSettings({ stepSeconds: REVEAL_INTERVAL_MS / 1000, stages: STAGES_PER_WORD }, DEFAULT_SETTINGS);
 
   constructor(
     readonly mode: GameMode,
@@ -63,8 +64,24 @@ export class Room {
     p.pickedWord = w;
     // Start drawing right away so the chain is (mostly) ready when the round starts.
     p.job?.cancel();
-    p.job = w ? new DrawingJob(w, STAGES_PER_WORD) : null;
+    p.job = w ? new DrawingJob(w, this.settings.stages) : null;
     this.phase = "picking";
+    this.broadcast(this);
+  }
+
+  /** Host changes settings in the lobby. Restarts pre-drawn words if the step count changed. */
+  updateSettings(patch: Partial<GameSettings>): void {
+    if (this.engine && this.engine.phase !== "finished") return;
+    const next = sanitizeSettings(patch, this.settings);
+    const stagesChanged = next.stages !== this.settings.stages;
+    this.settings = next;
+    if (stagesChanged) {
+      for (const p of this.players.values()) {
+        if (!p.pickedWord) continue;
+        p.job?.cancel();
+        p.job = new DrawingJob(p.pickedWord, next.stages);
+      }
+    }
     this.broadcast(this);
   }
 
@@ -92,14 +109,19 @@ export class Room {
       specs = [{ ownerId: "ai", word, guesserIds: ps.map((p) => p.id) }];
     }
 
-    this.engine = new RoundEngine(this.mode, specs, {
+    this.engine = new RoundEngine(
+      this.mode,
+      specs,
+      {
       onChange: () => this.broadcast(this),
       onLog: (line) => this.pushLog(line),
       onScore: (pid, pts) => {
         const p = this.players.get(pid);
         if (p) p.score += pts;
       },
-    });
+      },
+      this.settings,
+    );
     for (const p of ps) {
       p.pickedWord = null;
       p.job = null; // now owned by the engine
@@ -118,6 +140,7 @@ export class Room {
       code: this.code,
       mode: this.mode,
       hostId: this.hostId,
+      settings: this.settings,
       round: this.round,
       phase: e ? e.phase : this.phase,
       players: [...this.players.values()].map((p) => ({
@@ -126,9 +149,11 @@ export class Room {
         connected: p.socketId !== null,
         score: p.score,
         hasPickedWord: !!p.pickedWord,
-        jokers: e ? e.jokers(p.id) : { doubleGuess: "ready", animate: "ready", audioHint: "ready" },
+        jokers: e
+          ? e.jokers(p.id)
+          : { doubleGuess: this.settings.jokers ? "ready" : "off", extraTime: this.settings.jokers ? "ready" : "off", audioHint: this.settings.jokers ? "ready" : "off" },
         guessesLeft: e ? e.guessBudget(p.id).left : 0,
-        guessesMax: e ? e.guessBudget(p.id).max : GUESSES_PER_STEP,
+        guessesMax: e ? e.guessBudget(p.id).max : this.settings.guessesPerStep,
       })),
       boards: e ? e.publicBoards() : [],
       winnerIds: e?.winnerIds ?? [],

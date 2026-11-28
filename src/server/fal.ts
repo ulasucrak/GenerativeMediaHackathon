@@ -17,6 +17,7 @@ if (FAL_KEY && !MOCK_MODE) fal.config({ credentials: FAL_KEY });
 const models = {
   llm: process.env.FAL_LLM_MODEL || "openrouter/router",
   llmUnderlying: process.env.FAL_LLM_UNDERLYING || "google/gemini-2.5-flash",
+  visionLlm: process.env.FAL_VISION_MODEL || "openrouter/router/vision",
   // One edit model draws every stage: the first on a blank white canvas, then
   // each following part on top of the previous image. It keeps earlier strokes
   // intact (flux-kontext redrew them). Backup: google/nano-banana-2.1/edit
@@ -103,9 +104,13 @@ export async function planDrawing(word: string, maxParts = 5): Promise<DrawingPl
     `The secret word is "${word}" (it may be Turkish; translate it to English first).
 1. Choose ONE simple, iconic black line drawing that makes this word guessable, like an emoji or a road-sign icon.
    For places, abstract or hard words use the most recognisable symbol (e.g. university -> a classical building with columns, a triangular roof and a graduation cap above it; scarf -> a long striped scarf with fringed ends, loosely wrapped like an S).
-   The whole icon is centred and fills about 70% of a square canvas.
+   The FINISHED icon is centred and fills about 70% of a square canvas. Plan the layout of the finished icon first.
 2. Split drawing that icon into exactly ${maxParts} steps, ordered from LEAST revealing to MOST revealing; the last step makes it obvious.
-   Step 1 is a large basic outline shape in the centre. Every later step ADDS one element and says exactly where it goes relative to what is already drawn (e.g. "two triangular ears on top of the circle, left and right").
+   Step 1 is the main outline shape, drawn at the exact position and size it has in the FINISHED icon, leaving empty room for parts that stick out later
+   (e.g. guitar: the body in the lower half, so the neck and headstock fit above it; airplane: the body across the middle, leaving room for the wings). Say that position in step 1.
+   Every later step ADDS one element and names the existing element it attaches to plus the side, so it can't be misplaced
+   (e.g. "two triangular ears on top of the circle, left and right"; for an airplane: "two small wheels under the middle of the body (fuselage), NOT on the wings").
+   Keep it realistic: parts go where they are on the real object.
    Never add letters, numbers, text or extra objects that are not part of the icon.
 Respond with JSON only: {"subject": "<english word>", "depiction": "<one sentence>", "parts": ["...", "..."]}`,
     "You plan step-by-step line drawings for a drawing guessing game. You always answer with a single JSON object.",
@@ -154,8 +159,35 @@ export async function drawFirstStage(part: string, plan?: DrawingPlan): Promise<
     await new Promise((r) => setTimeout(r, Number(process.env.MOCK_STEP_MS ?? 0)));
     return mockImage(part, 1);
   }
-  const context = plan ? ` This is the first step of a drawing of ${plan.depiction || plan.subject}; draw ONLY this first part, nothing else, centred and large.` : "";
+  const context = plan
+    ? ` This is the first step of a drawing of ${plan.depiction || plan.subject}; draw ONLY this first part, nothing else, at the position and size it will have in the finished picture, leaving empty white space for the parts that are added later.`
+    : "";
   return edit(await getBlankCanvas(), `On this blank white paper, draw only: ${part}.${context} ${STYLE}`);
+}
+
+export interface PlacementCheck {
+  ok: boolean;
+  reason: string;
+}
+
+/**
+ * Vision check: did the new frame add the requested part in a place that makes
+ * sense for the planned picture? Catches e.g. "wheels drawn on the wing".
+ */
+export async function verifyPlacement(prevUrl: string, newUrl: string, part: string, plan?: DrawingPlan): Promise<PlacementCheck> {
+  const data = await run<{ output: string }>(models.visionLlm, {
+    model: models.llmUnderlying,
+    image_urls: [prevUrl, newUrl],
+    system_prompt: "You are a strict art director checking a step-by-step line drawing. You answer with JSON only.",
+    prompt: `Image 1 is the drawing before this step, image 2 after it.
+The finished picture will be: ${plan?.depiction || plan?.subject || "a simple icon"}.
+This step had to add: "${part}".
+Check image 2 and only reject CLEAR mistakes: the element is missing, it is attached to the wrong part or in an impossible place (e.g. airplane wheels on a wing), or an unrelated object was added.
+Be lenient about style, line thickness, exact counts (2 vs 4 strings is fine) and details planned for later steps.
+Respond with JSON only: {"ok": true|false, "reason": "<short reason, English>"}`,
+  });
+  const r = extractJson<{ ok?: boolean; reason?: string }>(data.output);
+  return { ok: r.ok !== false, reason: r.reason ?? "" };
 }
 
 export interface AddPartResult {
@@ -166,7 +198,7 @@ export interface AddPartResult {
   skipped?: boolean;
   /** Guard report of the frame that was used (before compositing). */
   report: GuardReport;
-  attempts: { model: string; report: GuardReport }[];
+  attempts: { model: string; report: GuardReport; placement?: PlacementCheck }[];
 }
 
 /**
@@ -189,7 +221,16 @@ export async function addPart(
     : "";
   const prompt = `Add only this to the drawing: ${part}.${context} Do not redraw, move, resize or restyle anything that is already on the paper; keep every existing line exactly as it is. ${STYLE}`;
   const strict = `${prompt} IMPORTANT: the existing drawing must stay pixel-identical. Only draw new lines in empty white space.`;
-  return addPartGuarded(previousImageUrl, part, step, (url, model, attempt) => edit(url, attempt === 0 ? prompt : strict, model), opts.prevBuffer);
+  const verify = process.env.PLACEMENT_CHECK !== "0";
+  return addPartGuarded(
+    previousImageUrl,
+    part,
+    step,
+    (url, model, attempt, feedback) =>
+      edit(url, attempt === 0 ? prompt : `${strict}${feedback ? ` A previous try was wrong: ${feedback}. Fix that: put it exactly where it belongs.` : ""}`, model),
+    opts.prevBuffer,
+    verify ? (prevUrl, candUrl) => verifyPlacement(prevUrl, candUrl, part, plan) : undefined,
+  );
 }
 
 /** Guarded add with an injectable editor (used by tests and by mock mode). */
@@ -197,8 +238,10 @@ export async function addPartGuarded(
   previousImageUrl: string,
   part: string,
   step: number,
-  editor: (url: string, model: string, attempt: number) => Promise<string>,
+  editor: (url: string, model: string, attempt: number, feedback?: string) => Promise<string>,
   prevBuffer?: Buffer,
+  /** Optional semantic check (vision LLM) for frames that already passed the stroke guard. */
+  verifier?: (prevUrl: string, candidateUrl: string) => Promise<PlacementCheck>,
 ): Promise<AddPartResult> {
   if (MOCK_MODE && !process.env.STROKE_GUARD_TEST) {
     const ok = { preserved: 1, added: 1, ok: true };
@@ -208,23 +251,39 @@ export async function addPartGuarded(
   const prev = prevBuffer ?? (await fetchImage(previousImageUrl));
   const plan = [models.edit, models.edit, models.editFallback];
   const attempts: AddPartResult["attempts"] = [];
-  let best: { buf: Buffer; report: GuardReport } | null = null;
+  let best: { buf: Buffer; report: GuardReport; placement?: PlacementCheck } | null = null;
+  let feedback: string | undefined;
 
   for (const [attempt, model] of plan.entries()) {
     let buf: Buffer;
+    let candUrl: string;
     try {
-      buf = await fetchImage(await editor(previousImageUrl, model, attempt));
+      candUrl = await editor(previousImageUrl, model, attempt, feedback);
+      buf = await fetchImage(candUrl);
     } catch (err) {
       console.warn(`[stroke-guard] ${model} failed:`, (err as Error).message);
       continue;
     }
     const report = await checkFrame(prev, buf);
-    attempts.push({ model, report });
+    let placement: PlacementCheck | undefined;
+    // Only frames that kept the old strokes get the (slower) placement check.
+    if (report.ok && verifier) {
+      placement = await verifier(previousImageUrl, candUrl).catch((err) => {
+        console.warn("[placement] check failed, accepting frame:", (err as Error).message);
+        return { ok: true, reason: "check unavailable" };
+      });
+      if (!placement.ok) feedback = placement.reason;
+    }
+    const accepted = report.ok && (placement?.ok ?? true);
+    attempts.push({ model, report, placement });
     console.log(
-      `[stroke-guard] step ${step} ${model}: preserved ${(report.preserved * 100).toFixed(1)}% added ${(report.added * 100).toFixed(2)}% ${report.ok ? "OK" : "REJECTED"}`,
+      `[stroke-guard] step ${step} ${model}: preserved ${(report.preserved * 100).toFixed(1)}% added ${(report.added * 100).toFixed(2)}%` +
+        `${placement ? ` placement ${placement.ok ? "ok" : `WRONG (${placement.reason})`}` : ""} ${accepted ? "OK" : "REJECTED"}`,
     );
-    if (!best || score(report) > score(best.report)) best = { buf, report };
-    if (report.ok) break;
+    // Prefer frames that pass the stroke guard; among them, ones with correct placement.
+    const rank = (r: GuardReport, p?: PlacementCheck) => score(r) + (r.ok ? 1 : 0) + (p?.ok ?? true ? 0.5 : 0);
+    if (!best || rank(report, placement) > rank(best.report, best.placement)) best = { buf, report, placement };
+    if (accepted) break;
   }
   if (!best) throw new Error("Çizim adımı üretilemedi");
 

@@ -248,5 +248,18 @@ p { margin: 0; }
 /* new part flash */
 .pad.flash::after { content: "Yeni parça!"; position: absolute; top: 30px; left: 50%; transform: translateX(-50%); font-family: var(--disp); font-weight: 700; font-size: 18px; color: var(--ink); background: var(--butter); border: 3px solid var(--ink); border-radius: 999px; padding: 2px 14px; animation: flash 1.4s ease-out forwards; }
 @keyframes flash { 0% { opacity: 0; transform: translate(-50%, -6px); } 15% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }
-.icon-btn { width: 44px; height: 44px; padding: 0; }
-.icon-btn svg { width: 22px; height: 22px; }
+
+/* lobby settings */
+.settings { display: flex; flex-direction: column; gap: 6px; background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; padding: 10px 12px; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.setting-label { font-size: 14px; white-space: nowrap; }
+.seg { display: inline-flex; border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; }
+.seg button { font-family: var(--disp); font-weight: 600; font-size: 14px; color: var(--ink); background: var(--paper); border: 0; border-left: 2px solid var(--ink); padding: 3px 8px; cursor: pointer; }
+.seg button:first-child { border-left: 0; }
+.seg button.on { background: var(--butter); }
+.seg button:disabled { cursor: default; }
+.seg button:disabled:not(.on) { color: #8f88a3; }
+/* bigger, clearer sound toggle */
+.btn.icon-btn { width: 52px; height: 44px; padding: 0; }
+.btn.icon-btn svg { width: 30px; height: 30px; flex: none; }
+.btn.icon-btn svg path, .btn.icon-btn svg circle { stroke-width: 2.8; }

@@ -33,9 +33,12 @@ for (const word of words) {
   const frames: Buffer[] = [];
   let url = await fal.drawFirstStage(parts[0], plan);
   frames.push(await fetchImage(url));
+  let carried: string | null = null;
   for (let i = 1; i < parts.length; i++) {
     const t = Date.now();
-    const res = await fal.addPart(url, parts[i], i + 1, { plan, total: parts.length, prevBuffer: frames[i - 1] });
+    const part: string = carried ? `${carried}; and ${parts[i]}` : parts[i];
+    const res = await fal.addPart(url, part, i + 1, { plan, total: parts.length, prevBuffer: frames[i - 1] });
+    carried = res.skipped ? part : null;
     const shipped = await fetchImage(res.url);
     const exact = compareMasks(await inkMask(frames[i - 1]), await inkMask(shipped), 0).preserved;
     rows.push({

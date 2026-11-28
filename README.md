@@ -81,7 +81,8 @@ Her yeni aşamada model önceki resmi bozmasın diye `src/server/stroke-guard.ts
 
 1. **Kontrol:** önceki karedeki her mürekkep pikseli yeni karede (3 px toleransla) hâlâ var mı diye bakar. %90'ın altındaysa ya da yeni hiçbir şey eklenmediyse kare reddedilir.
 2. **Tekrar dene / yedek model:** reddedilen kare için aynı model bir kez daha denenir, sonra `FAL_EDIT_FALLBACK_MODEL`.
-3. **Kilitleme:** gönderilen kare her zaman `min(önceki, yeni)` piksel karışımıdır. Eski çizgiler piksel piksel aynen kalır, model sadece ekleme yapabilir.
+3. **Yerleşim kontrolü:** çizgileri koruyan kare bir görsel LLM'e (`openrouter/router/vision`, gemini-2.5-flash) gösterilir: istenen parça doğru yere mi eklendi (ör. uçağın tekerleği kanatta değil gövdenin altında)? Yanlışsa sebebiyle birlikte tekrar denenir. `PLACEMENT_CHECK=0` ile kapatılır.
+4. **Kilitleme:** gönderilen kare her zaman `min(önceki, yeni)` piksel karışımıdır. Eski çizgiler piksel piksel aynen kalır, model sadece ekleme yapabilir.
 
 ```bash
 npm test                                   # çevrimdışı testler (koruma + tahmin kuralları)
@@ -102,7 +103,9 @@ Adımlar sıralı üretilir (her biri bir öncekini düzenler, adım başı ~15-
 - Her çizim adımında **1 tahmin hakkı** var, yeni parça gelince yenilenir.
 - **Çift tahmin:** o adımda +1 hak.
 - **Sesli ipucu:** LLM Türkçe bir ipucu yazar, `minimax/speech-02-turbo` okur. Metin ekranda da görünür.
-- **Canlandır:** o anki çizimi kısa videoya çevirir. Video modelleri 1,5-3 dk sürüyor; video geç gelirse çizimin köşesinde küçük oynar.
+- **+5 saniye:** sonraki parçanın gelmesini 5 sn geciktirir (düelloda saat ortak).
+
+Oda sahibi lobide adım süresini, parça sayısını, adım başı tahmin hakkını ve jokerleri ayarlayabilir.
 
 ## Ortam değişkenleri
 

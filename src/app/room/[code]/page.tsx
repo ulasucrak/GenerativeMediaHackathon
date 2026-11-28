@@ -8,7 +8,8 @@ import { Lane } from "@/components/Lane";
 import { Avatar } from "@/components/Avatar";
 import { StepTimer } from "@/components/StepTimer";
 import { isMuted, setMuted, sfx, unlockAudio } from "@/lib/sound";
-import { IconCrown, IconDouble, IconMute, IconPlay, IconSound } from "@/components/Icons";
+import { IconClock, IconCrown, IconDouble, IconMute, IconSound } from "@/components/Icons";
+import { SettingsPanel } from "@/components/SettingsPanel";
 import type { JokerType } from "@/shared/types";
 import { JokerCard } from "@/components/JokerCard";
 
@@ -342,9 +343,11 @@ export default function RoomPage() {
               )}
               <div className="rules">
                 <strong className="disp">Nasıl oynanır?</strong>
-                <span>AI kelimeyi parça parça çizer, her yeni parçada 1 tahmin hakkın olur.</span>
+                <span>
+                  AI kelimeyi {state.settings.stages} parçada çizer, her yeni parçada {state.settings.guessesPerStep} tahmin hakkın olur.
+                </span>
                 <span>Erken bilen daha çok puan alır: 400, 300, 200, 100.</span>
-                <span>Her jokeri turda bir kez kullanabilirsin.</span>
+                {state.settings.jokers && <span>Her jokeri turda bir kez kullanabilirsin.</span>}
               </div>
             </div>
           ) : (
@@ -370,6 +373,11 @@ export default function RoomPage() {
                 <span className={p.connected ? "dot" : "dot off"} />
               </div>
             ))}
+            <SettingsPanel
+              settings={state.settings}
+              editable={isHost}
+              onChange={(patch) => socket.emit("room:settings", patch)}
+            />
             <div style={{ marginTop: "auto" }}>
               {isHost ? (
                 <button className="btn" style={{ width: "100%" }} disabled={!canStart} onClick={() => socket.emit("round:start")}>
@@ -483,13 +491,13 @@ export default function RoomPage() {
           onUse={() => playJoker("doubleGuess")}
         />
         <JokerCard
-          kind="animate"
-          icon={<IconPlay />}
-          title="Canlandır"
-          desc="Video, 1-2 dk sürer"
-          status={jokers?.animate}
+          kind="extraTime"
+          icon={<IconClock />}
+          title="+5 saniye"
+          desc="Sonraki parça gecikir"
+          status={jokers?.extraTime}
           disabled={!roundOpen}
-          onUse={() => playJoker("animate")}
+          onUse={() => playJoker("extraTime")}
         />
         <JokerCard
           kind="audioHint"

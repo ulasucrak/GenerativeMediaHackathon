@@ -31,3 +31,9 @@ export const IconMute = () => (
     <path d="M16 9.5l5 5M21 9.5l-5 5" {...p} />
   </svg>
 );
+export const IconClock = () => (
+  <svg viewBox="0 0 24 24" aria-hidden>
+    <circle cx="12" cy="13" r="8" {...p} />
+    <path d="M12 9v4l2.5 2M9.5 3h5" {...p} />
+  </svg>
+);

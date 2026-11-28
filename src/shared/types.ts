@@ -7,13 +7,46 @@ export type GameMode = "duel" | "party";
 
 export type JokerType =
   | "doubleGuess" // pure rule: +1 guess on the current drawing step
-  | "animate" // fal: turn current drawing into a short video
+  | "extraTime" // pure rule: +5 seconds on the current step
   | "audioHint"; // fal: spoken + written hint about the word
 
-export type JokerStatus = "ready" | "working" | "active" | "used" | "failed";
+export const JOKERS: JokerType[] = ["doubleGuess", "extraTime", "audioHint"];
+export const EXTRA_TIME_MS = 5000;
 
-/** Guesses allowed per drawing step (the "Çift tahmin" joker adds one). */
-export const GUESSES_PER_STEP = 1;
+export type JokerStatus = "ready" | "working" | "active" | "used" | "failed" | "off";
+
+/** Host-adjustable game settings (lobby). */
+export interface GameSettings {
+  /** Minimum seconds each drawing step stays on screen. */
+  stepSeconds: number;
+  /** Drawing steps per word. */
+  stages: number;
+  /** Guesses per step (before jokers). */
+  guessesPerStep: number;
+  jokers: boolean;
+}
+
+export const DEFAULT_SETTINGS: GameSettings = { stepSeconds: 10, stages: 5, guessesPerStep: 1, jokers: true };
+
+export const SETTING_OPTIONS = {
+  stepSeconds: [6, 8, 10, 15, 20, 30],
+  stages: [3, 4, 5, 6],
+  guessesPerStep: [1, 2, 3],
+} as const;
+
+export function sanitizeSettings(input: Partial<GameSettings>, base: GameSettings = DEFAULT_SETTINGS): GameSettings {
+  const pick = <K extends keyof typeof SETTING_OPTIONS>(k: K, v: unknown): number =>
+    (SETTING_OPTIONS[k] as readonly number[]).includes(Number(v)) ? Number(v) : base[k];
+  return {
+    stepSeconds: input.stepSeconds === undefined ? base.stepSeconds : pick("stepSeconds", input.stepSeconds),
+    stages: input.stages === undefined ? base.stages : pick("stages", input.stages),
+    guessesPerStep: input.guessesPerStep === undefined ? base.guessesPerStep : pick("guessesPerStep", input.guessesPerStep),
+    jokers: input.jokers === undefined ? base.jokers : !!input.jokers,
+  };
+}
+
+/** Default guesses per drawing step (see GameSettings.guessesPerStep). */
+export const GUESSES_PER_STEP = DEFAULT_SETTINGS.guessesPerStep;
 
 export interface PlayerPublic {
   id: string;
@@ -66,9 +99,6 @@ export interface BoardPublic {
   /** Only present once the round is finished. */
   word?: string;
   solvedBy?: string;
-  /** Animate joker result; only meaningful while revealedCount === videoStep. */
-  videoUrl?: string;
-  videoStep?: number;
   hintText?: string;
   audioUrl?: string;
 }
@@ -77,6 +107,7 @@ export interface RoomState {
   code: string;
   mode: GameMode;
   hostId: string;
+  settings: GameSettings;
   players: PlayerPublic[];
   phase: RoundPhase;
   round: number;
@@ -113,6 +144,7 @@ export interface ClientToServerEvents {
   "round:guess": (p: { boardId: string; guess: string }, ack: (r: GuessResult) => void) => void;
   "round:joker": (p: { boardId: string; joker: JokerType }) => void;
   "round:next": () => void;
+  "room:settings": (p: Partial<GameSettings>) => void;
 }
 
 export interface ServerToClientEvents {

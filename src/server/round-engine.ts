@@ -10,7 +10,7 @@
  *   party: 1 AI board, everyone guesses, earlier correct guesses score more
  */
 import { nanoid } from "nanoid";
-import { GUESSES_PER_STEP, type JokerStatus } from "../shared/types";
+import { DEFAULT_SETTINGS, EXTRA_TIME_MS, JOKERS, type GameSettings, type JokerStatus } from "../shared/types";
 import type { BoardPublic, GameMode, GuessResult, JokerType, RoundPhase } from "../shared/types";
 import * as falApi from "./fal";
 import { DrawingJob } from "./drawing-job";
@@ -39,8 +39,6 @@ interface Board {
   revealedCount: number;
   guesses: { playerId: string; text: string }[];
   solvedBy: string[]; // party mode: several players can solve
-  videoUrl?: string;
-  videoStep?: number;
   hintText?: string;
   audioUrl?: string;
 }
@@ -53,7 +51,7 @@ export interface RoundCallbacks {
 
 const JOKER_NAMES: Record<JokerType, string> = {
   doubleGuess: "Çift tahmin",
-  animate: "Canlandır",
+  extraTime: "+5 saniye",
   audioHint: "Sesli ipucu",
 };
 
@@ -79,17 +77,26 @@ export class RoundEngine {
   private disposed = false;
   private unsubscribers: (() => void)[] = [];
 
+  private readonly intervalMs: number;
+  private readonly guessesPerStep: number;
+  private readonly settings: GameSettings;
+  private pendingFn: (() => void) | null = null;
+
   constructor(
     private readonly mode: GameMode,
     specs: BoardSpec[],
     private readonly cb: RoundCallbacks,
+    settings: Partial<GameSettings> = {},
   ) {
+    this.settings = { ...DEFAULT_SETTINGS, stepSeconds: REVEAL_INTERVAL_MS / 1000, stages: STAGES_PER_WORD, ...settings };
+    this.intervalMs = this.settings.stepSeconds * 1000;
+    this.guessesPerStep = this.settings.guessesPerStep;
     this.boards = specs.map((s) => ({
       id: nanoid(8),
       ownerId: s.ownerId,
       word: s.word,
       guesserIds: s.guesserIds,
-      job: s.job && !s.job.error ? s.job : new DrawingJob(s.word, STAGES_PER_WORD),
+      job: s.job && !s.job.error && s.job.stageCount === this.settings.stages ? s.job : new DrawingJob(s.word, this.settings.stages),
       revealedCount: 0,
       guesses: [],
       solvedBy: [],
@@ -153,17 +160,18 @@ export class RoundEngine {
     // Step length: at least REVEAL_INTERVAL_MS, longer if the next stage won't be ready by then.
     const nextIndex = this.boards[0].revealedCount;
     const wait = lastStage
-      ? REVEAL_INTERVAL_MS
-      : Math.max(REVEAL_INTERVAL_MS, this.stageReadyAt(nextIndex) + 500 - Date.now());
+      ? this.intervalMs
+      : Math.max(this.intervalMs, this.stageReadyAt(nextIndex) + 500 - Date.now());
     // After the last stage, give one more interval to guess, then end the round.
     this.schedule(() => (lastStage ? this.finish() : this.revealNext()), wait);
     // Broadcast after scheduling so clients get the fresh nextRevealAt.
     this.cb.onChange();
   }
 
-  private schedule(fn: () => void, ms = REVEAL_INTERVAL_MS): void {
+  private schedule(fn: () => void, ms = this.intervalMs): void {
     if (this.timer) clearTimeout(this.timer);
     this.nextRevealAt = Date.now() + ms;
+    this.pendingFn = fn;
     this.timer = setTimeout(fn, ms);
   }
 
@@ -179,9 +187,9 @@ export class RoundEngine {
   /** Guess budget on the current step of the board this player guesses. */
   guessBudget(playerId: string): { left: number; max: number } {
     const board = this.boards.find((b) => b.guesserIds.includes(playerId));
-    if (!board || this.phase !== "revealing" || board.solvedBy.includes(playerId)) return { left: 0, max: GUESSES_PER_STEP };
+    if (!board || this.phase !== "revealing" || board.solvedBy.includes(playerId)) return { left: 0, max: this.guessesPerStep };
     const e = this.stepEntry(playerId, board.revealedCount);
-    const max = GUESSES_PER_STEP + e.extra;
+    const max = this.guessesPerStep + e.extra;
     return { left: Math.max(0, max - e.used), max };
   }
 
@@ -195,9 +203,9 @@ export class RoundEngine {
     }
     // One guess per drawing step (two with the Çift tahmin joker).
     const e = this.stepEntry(playerId, board.revealedCount);
-    if (e.used >= GUESSES_PER_STEP + e.extra) return { ...base, correct: false, rejected: "noGuessesLeft", guessesLeft: 0 };
+    if (e.used >= this.guessesPerStep + e.extra) return { ...base, correct: false, rejected: "noGuessesLeft", guessesLeft: 0 };
     e.used++;
-    const guessesLeft = GUESSES_PER_STEP + e.extra - e.used;
+    const guessesLeft = this.guessesPerStep + e.extra - e.used;
 
     const correct = normalizeGuess(guess) === normalizeGuess(board.word);
     if (!correct) {
@@ -223,7 +231,8 @@ export class RoundEngine {
   jokers(playerId: string): Record<JokerType, JokerStatus> {
     let st = this.jokerState.get(playerId);
     if (!st) {
-      st = { doubleGuess: "ready", animate: "ready", audioHint: "ready" };
+      const initial: JokerStatus = this.settings.jokers ? "ready" : "off";
+      st = { doubleGuess: initial, extraTime: initial, audioHint: initial };
       this.jokerState.set(playerId, st);
     }
     return st;
@@ -244,18 +253,21 @@ export class RoundEngine {
       return;
     }
 
+    if (joker === "extraTime") {
+      // +5 s before the next part (shared clock, so both players get it in a duel).
+      if (!this.nextRevealAt || !this.pendingFn || !this.timer) return;
+      clearTimeout(this.timer);
+      this.nextRevealAt += EXTRA_TIME_MS;
+      this.timer = setTimeout(this.pendingFn, Math.max(0, this.nextRevealAt - Date.now()));
+      st.extraTime = "used";
+      this.cb.onLog(`${label}: sonraki parçaya 5 saniye eklendi.`);
+      return;
+    }
+
     st[joker] = "working";
     this.cb.onLog(`${label} hazırlanıyor…`);
     try {
-      if (joker === "animate") {
-        const step = board.revealedCount;
-        const current = board.job.stages[step - 1]?.imageUrl;
-        if (!current) throw new Error("Henüz çizim yok");
-        const url = await falApi.animate(current);
-        if (!url) throw new Error("mock modda video yok");
-        board.videoUrl = url;
-        board.videoStep = step;
-      } else {
+      {
         const hint = await falApi.audioHint(board.word);
         board.hintText = hint.text;
         board.audioUrl = hint.audioUrl ?? undefined;
@@ -304,8 +316,6 @@ export class RoundEngine {
       guesses: b.guesses,
       word: finished ? b.word : undefined,
       solvedBy: b.solvedBy[0],
-      videoUrl: b.videoUrl,
-      videoStep: b.videoStep,
       hintText: b.hintText,
       audioUrl: b.audioUrl,
     }));

@@ -89,6 +89,9 @@ export class DrawingJob {
 
       let prevUrl: string | null = null;
       let prevBuf: Buffer | undefined;
+      // A part the model couldn't add is carried into the next step, so later parts
+      // still have what they attach to (e.g. no headstock without a neck).
+      let carried: string | null = null;
       for (const stage of this.stages) {
         if (this.cancelled) return;
         this.stepStartedAt = Date.now();
@@ -96,14 +99,16 @@ export class DrawingJob {
           stage.imageUrl = await falApi.drawFirstStage(stage.partLabel, this.plan);
           prevBuf = SAVE_FRAMES ? await fetchImage(stage.imageUrl) : undefined;
         } else {
-          const res = await falApi.addPart(prevUrl, stage.partLabel, stage.index + 1, {
+          const part: string = carried ? `${carried}; and ${stage.partLabel}` : stage.partLabel;
+          const res = await falApi.addPart(prevUrl, part, stage.index + 1, {
             plan: this.plan,
             total: this.stages.length,
             prevBuffer: prevBuf,
           });
           stage.imageUrl = res.url;
           prevBuf = res.buffer;
-          if (res.skipped) this.log(`step ${stage.index + 1} kept previous frame (model kept redrawing)`);
+          carried = res.skipped && stage.index < this.stages.length - 1 ? part : null;
+          if (res.skipped) this.log(`step ${stage.index + 1} kept previous frame (model kept redrawing), carrying the part forward`);
         }
         const ms = Date.now() - this.stepStartedAt;
         this.stepDurations.push(ms);
