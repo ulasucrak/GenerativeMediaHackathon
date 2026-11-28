@@ -11,7 +11,7 @@
  * picture, then erased backwards by the model).
  */
 import { mkdir, writeFile } from "node:fs/promises";
-import type { DrawingStage } from "../shared/types";
+import type { DrawingStage, WordProblem } from "../shared/types";
 import * as falApi from "./fal";
 import { fetchImage } from "./stroke-guard";
 import { buildStages, keptShare } from "./stage-builder";
@@ -33,7 +33,10 @@ const DEFAULT_STEP_MS = 15000;
 
 export class DrawingJob {
   stages: DrawingStage[] = [];
+  /** Raw error text, for the server log only. Never show it to players. */
   error: string | null = null;
+  /** Set together with `error`: the word itself is the problem, or the drawing failed. */
+  errorKind: WordProblem | null = null;
   done = false;
   plan: falApi.DrawingPlan | null = null;
   /** Human-readable generator state for the waiting screen. */
@@ -194,8 +197,10 @@ export class DrawingJob {
       if (jobTimelines.length > 50) jobTimelines.shift();
       this.emit();
     } catch (err) {
+      if (this.cancelled) return;
       this.error = (err as Error).message;
-      console.error(`[drawing-job] "${this.word}":`, err);
+      this.errorKind = err instanceof falApi.UnsuitableWordError ? "unsuitable" : "failed";
+      console.error(`[drawing-job] "${this.word}" ${this.errorKind}:`, (err as Error).message);
     } finally {
       this.done = true;
       this.emit();

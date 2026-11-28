@@ -57,6 +57,30 @@ async function llm(prompt: string, system: string): Promise<string> {
   return data.output;
 }
 
+/** The planner would not (or could not) plan this word: not suitable for the game, or not drawable. */
+export class UnsuitableWordError extends Error {
+  constructor(word: string, detail = "") {
+    super(`Word "${word}" is not suitable for drawing${detail ? `: ${detail.slice(0, 160)}` : ""}`);
+    this.name = "UnsuitableWordError";
+  }
+}
+
+/**
+ * LLM call with a second, identical request if the first is slow: the planner
+ * usually answers in ~2 s but now and then takes 10-20 s. The first answer wins.
+ */
+async function llmHedged(prompt: string, system: string, hedgeMs = Number(process.env.LLM_HEDGE_MS ?? 4500)): Promise<string> {
+  const first = llm(prompt, system);
+  first.catch(() => {}); // handled through Promise.any below
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = await Promise.race([first.then(() => false, () => false), new Promise<boolean>((res) => (timer = setTimeout(res, hedgeMs, true)))]);
+  clearTimeout(timer);
+  if (!slow) return first;
+  return Promise.any([first, llm(prompt, system)]).catch((err: AggregateError) => {
+    throw err.errors?.[0] ?? err;
+  });
+}
+
 function extractJson<T>(text: string): T {
   const match = text.match(/[\[{][\s\S]*[\]}]/);
   if (!match) throw new Error(`LLM did not return JSON: ${text.slice(0, 200)}`);
@@ -171,10 +195,13 @@ async function edit(imageUrl: string, prompt: string, model = models.edit): Prom
  */
 export async function planLayers(word: string, maxParts = 5): Promise<DrawingPlan> {
   const n = Math.min(maxParts, MAX_LAYERS);
-  if (MOCK_MODE) return { subject: word, depiction: "mock", parts: Array.from({ length: n }, (_, i) => `parça ${i + 1}`) };
-  const out = await llm(
-    `Secret word: "${word}"`,
-    `You plan a drawing guessing game. A simple line doodle of a secret word is revealed in ${n} stages; players guess as early as they can.
+  if (MOCK_MODE) {
+    // Tests: MOCK_UNSUITABLE_WORDS="a,b" makes those words fail like a refused word would.
+    if ((process.env.MOCK_UNSUITABLE_WORDS ?? "").split(",").includes(word)) throw new UnsuitableWordError(word, "mock");
+    return { subject: word, depiction: "mock", parts: Array.from({ length: n }, (_, i) => `parça ${i + 1}`) };
+  }
+  const prompt = `Secret word: "${word}"`;
+  const system = `You plan a drawing guessing game. A simple line doodle of a secret word is revealed in ${n} stages; players guess as early as they can.
 The finished doodle is drawn ONCE by an image model, so parts are always in the right place. You only choose how to cut the finished doodle into ${n} parts and in which order to reveal them.
 Rules:
 - The secret word is most likely Turkish (e.g. "ev" = house, "uçak" = airplane). Translate it to English. Describe ONE iconic, simple doodle of it in a sentence (the view a child would draw). For places, abstract or hard words use the most recognisable symbol.
@@ -182,12 +209,26 @@ Rules:
 - Order them from LEAST revealing to MOST revealing. Positions are fixed, so do NOT start with the body/outline: generic pieces floating in place (circles, short bars, a base, feet, a handle) are the best first reveals. Keep the silhouette-defining shape and the single most iconic feature (e.g. a cat's ears, an elephant's trunk) for the LAST two stages.
 - Seeing stages 1+2 a viewer should not be able to name the object.
 - Never plan letters, numbers or text.
-Answer with a single JSON object only: {"english":"...","depiction":"...","parts":[${Array.from({ length: n }, () => '"..."').join(",")}]}`,
-  );
-  const parsed = extractJson<{ english?: string; depiction?: string; parts?: string[] }>(out);
-  const parts = (parsed.parts ?? []).slice(0, n).map(String);
-  if (parts.length === 0) throw new Error(`No drawing parts for "${word}"`);
-  return { subject: parsed.english || word, depiction: parsed.depiction || `a ${parsed.english || word}`, parts };
+- This is a family game. ONLY if the word is sexually explicit, a slur or hateful, or is not a word at all (random letters), do not plan it and answer exactly {"unsuitable": true}. Everyday words are fine, including feelings, actions and things like "sarılma", "öpücük", "bıçak" or "bira": draw those in a harmless, simple way.
+Answer with a single JSON object only: {"english":"...","depiction":"...","parts":[${Array.from({ length: n }, () => '"..."').join(",")}]}`;
+
+  // A refusal comes back as prose instead of JSON. One more try (it can also be a
+  // glitch), then the word counts as unsuitable and the caller picks another one.
+  let lastOutput = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    lastOutput = await llmHedged(prompt, system);
+    let parsed: { unsuitable?: boolean; english?: string; depiction?: string; parts?: string[] };
+    try {
+      parsed = extractJson(lastOutput);
+    } catch {
+      continue;
+    }
+    if (parsed.unsuitable) throw new UnsuitableWordError(word, "flagged by the planner");
+    const parts = (parsed.parts ?? []).slice(0, n).map(String);
+    if (parts.length === 0) continue;
+    return { subject: parsed.english || word, depiction: parsed.depiction || `a ${parsed.english || word}`, parts };
+  }
+  throw new UnsuitableWordError(word, lastOutput);
 }
 
 /** Prompt for the finished doodle with one line color per planned part (in reveal order). */

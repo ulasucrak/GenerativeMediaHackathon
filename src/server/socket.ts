@@ -9,7 +9,7 @@ type S = Socket<ClientToServerEvents, ServerToClientEvents>;
 
 export function registerSocketHandlers(io: IO): void {
   const broadcast = (room: Room) => io.to(room.code).emit("room:state", room.toState());
-  const rooms = new RoomManager(broadcast);
+  const rooms = new RoomManager(broadcast, (socketId, event, payload) => io.to(socketId).emit(event, payload));
 
   io.on("connection", (socket: S) => {
     let room: Room | undefined;
@@ -42,7 +42,8 @@ export function registerSocketHandlers(io: IO): void {
       try {
         ack({ words: await falApi.suggestWords(3) });
       } catch (err) {
-        socket.emit("room:error", (err as Error).message);
+        console.warn("[suggestWords]", (err as Error).message);
+        socket.emit("room:error", "Kelime önerilemedi, tekrar dene.");
         ack({ words: [] });
       }
     });
@@ -53,7 +54,10 @@ export function registerSocketHandlers(io: IO): void {
 
     socket.on("round:start", () => {
       if (!room || playerId !== room.hostId) return;
-      room.startRound().catch((err) => socket.emit("room:error", (err as Error).message));
+      room.startRound().catch((err) => {
+        console.warn("[startRound]", (err as Error).message);
+        socket.emit("room:error", "Tur başlatılamadı, tekrar dene.");
+      });
     });
 
     socket.on("room:settings", (patch) => {
@@ -82,7 +86,10 @@ export function registerSocketHandlers(io: IO): void {
 
     socket.on("round:joker", ({ boardId, joker }) => {
       if (!room?.engine || !playerId) return;
-      room.engine.useJoker(playerId, boardId, joker).catch((err) => socket.emit("room:error", (err as Error).message));
+      room.engine.useJoker(playerId, boardId, joker).catch((err) => {
+        console.warn("[joker]", (err as Error).message);
+        socket.emit("room:error", "Joker şu an kullanılamadı.");
+      });
     });
 
     socket.on("disconnect", () => {

@@ -3,7 +3,7 @@
  * TODO: move to Redis if we ever need more than one instance.
  */
 import { customAlphabet, nanoid } from "nanoid";
-import { DEFAULT_SETTINGS, sanitizeSettings, type GameMode, type GameSettings, type MatchPublic, type RoomState } from "../shared/types";
+import { DEFAULT_SETTINGS, sanitizeSettings, type GameMode, type GameSettings, type MatchPublic, type RoomState, type WordProblem } from "../shared/types";
 import { REVEAL_INTERVAL_MS, RoundEngine, STAGES_PER_WORD, type BoardSpec } from "./round-engine";
 import { DrawingJob } from "./drawing-job";
 import * as falApi from "./fal";
@@ -25,6 +25,13 @@ interface Player {
   job: DrawingJob | null;
 }
 
+/** Private message to one player (only their own socket gets it). */
+export type Notify = (
+  socketId: string,
+  event: "round:wordRejected" | "round:wordReplaced",
+  payload: { word: string; reason: WordProblem },
+) => void;
+
 export class Room {
   readonly code = roomCode();
   readonly players = new Map<string, Player>();
@@ -38,7 +45,28 @@ export class Room {
   constructor(
     readonly mode: GameMode,
     private readonly broadcast: (room: Room) => void,
+    private readonly notify: Notify = () => {},
   ) {}
+
+  /**
+   * Start drawing a picked word right away. If it turns out it can't be drawn while
+   * we are still picking (the planner answers in ~2 s), the pick is taken back and
+   * only that player is told to choose another word. Once the round has started the
+   * round engine owns the job and swaps the word itself.
+   */
+  private startJob(p: Player, word: string): void {
+    p.job?.cancel();
+    const job = new DrawingJob(word, this.settings.stages);
+    p.job = job;
+    job.onUpdate(() => {
+      if (p.job !== job || !job.error) return;
+      p.job = null;
+      p.pickedWord = null;
+      if (this.match) this.match = { ...this.match, lockedIds: this.match.lockedIds.filter((id) => id !== p.id) };
+      if (p.socketId) this.notify(p.socketId, "round:wordRejected", { word, reason: job.errorKind ?? "failed" });
+      this.broadcast(this);
+    });
+  }
 
   get maxPlayers(): number {
     return this.mode === "party" ? 30 : 2;
@@ -106,8 +134,7 @@ export class Room {
     if (!p || !w) return;
     if (w !== p.pickedWord) {
       p.pickedWord = w;
-      p.job?.cancel();
-      p.job = new DrawingJob(w, this.settings.stages);
+      this.startJob(p, w);
     }
     const locked = new Set(this.match.lockedIds);
     locked.add(playerId);
@@ -125,7 +152,7 @@ export class Room {
       if (p.pickedWord) continue;
       const [w] = await falApi.suggestWords(1).catch(() => ["kedi"]);
       p.pickedWord = w;
-      p.job = new DrawingJob(w, this.settings.stages);
+      this.startJob(p, w);
     }
     await this.startRound(true);
   }
@@ -186,8 +213,11 @@ export class Room {
     if (w === p.pickedWord) return;
     p.pickedWord = w;
     // Start drawing right away so the chain is (mostly) ready when the round starts.
-    p.job?.cancel();
-    p.job = w ? new DrawingJob(w, this.settings.stages) : null;
+    if (w) this.startJob(p, w);
+    else {
+      p.job?.cancel();
+      p.job = null;
+    }
     this.phase = "picking";
     this.broadcast(this);
   }
@@ -201,8 +231,7 @@ export class Room {
     if (stagesChanged) {
       for (const p of this.players.values()) {
         if (!p.pickedWord) continue;
-        p.job?.cancel();
-        p.job = new DrawingJob(p.pickedWord, next.stages);
+        this.startJob(p, p.pickedWord);
       }
     }
     this.broadcast(this);
@@ -220,6 +249,8 @@ export class Room {
     if (!this.canStart() || (this.engine && this.engine.phase !== "finished")) return;
     this.engine?.dispose();
     this.round++;
+    // Messages of an earlier round (e.g. a word that could not be drawn) don't follow into this one.
+    this.log = [];
     const ps = [...this.players.values()];
 
     let specs: BoardSpec[];
@@ -243,6 +274,10 @@ export class Room {
       onScore: (pid, pts) => {
         const p = this.players.get(pid);
         if (p) p.score += pts;
+      },
+      onWordReplaced: (ownerId, word, reason) => {
+        const owner = this.players.get(ownerId);
+        if (owner?.socketId) this.notify(owner.socketId, "round:wordReplaced", { word, reason });
       },
       },
       this.settings,
@@ -293,10 +328,13 @@ export class Room {
 export class RoomManager {
   private rooms = new Map<string, Room>();
 
-  constructor(private readonly broadcast: (room: Room) => void) {}
+  constructor(
+    private readonly broadcast: (room: Room) => void,
+    private readonly notify: Notify = () => {},
+  ) {}
 
   create(mode: GameMode): Room {
-    const room = new Room(mode, this.broadcast);
+    const room = new Room(mode, this.broadcast, this.notify);
     this.rooms.set(room.code, room);
     return room;
   }

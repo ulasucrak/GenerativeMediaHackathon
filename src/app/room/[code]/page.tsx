@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import type { PlayerPublic, RoomState, RoundPhase } from "@/shared/types";
+import type { PlayerPublic, RoomState, RoundPhase, WordProblem } from "@/shared/types";
 import { getSocket, loadName, loadPlayerId, saveName, savePlayerId } from "@/lib/socket";
 import { QrCode } from "@/components/QrCode";
 import { Lane } from "@/components/Lane";
@@ -44,6 +44,8 @@ export default function RoomPage() {
   const [loadingWords, setLoadingWords] = useState(false);
   const [guess, setGuess] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
+  /** Shown next to the word field: my word could not be drawn (rejected or swapped). */
+  const [wordNotice, setWordNotice] = useState<string | null>(null);
   const guessInput = useRef<HTMLInputElement>(null);
   const isMobile = useIsMobile();
 
@@ -68,8 +70,20 @@ export default function RoomPage() {
   useEffect(() => {
     const onState = (s: RoomState) => setState(s);
     const onError = (m: string) => setError(m);
+    // My word can't be drawn: either pick another one (lobby) or it was swapped (round already running).
+    const onRejected = ({ word, reason }: { word: string; reason: WordProblem }) => {
+      setMyWord(null);
+      setCustomWord("");
+      setWordNotice(reason === "unsuitable" ? `“${word}” bu oyun için uygun değil. Başka bir kelime seç.` : `“${word}” çizilemedi. Başka bir kelime seç.`);
+    };
+    const onReplaced = ({ word, reason }: { word: string; reason: WordProblem }) => {
+      setMyWord(word);
+      setWordNotice(reason === "unsuitable" ? `Kelimen uygun olmadığı için “${word}” ile değiştirildi.` : `Kelimen çizilemediği için “${word}” ile değiştirildi.`);
+    };
     socket.on("room:state", onState);
     socket.on("room:error", onError);
+    socket.on("round:wordRejected", onRejected);
+    socket.on("round:wordReplaced", onReplaced);
     // Already seated in this tab (e.g. refresh) -> rejoin silently.
     // New tab -> ask for a name (prefilled), so two tabs = two players.
     if (loadPlayerId(code)) join(loadName());
@@ -87,6 +101,8 @@ export default function RoomPage() {
     return () => {
       socket.off("room:state", onState);
       socket.off("room:error", onError);
+      socket.off("round:wordRejected", onRejected);
+      socket.off("round:wordReplaced", onReplaced);
       socket.off("connect", onConnect);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -102,7 +118,10 @@ export default function RoomPage() {
       setCustomWord("");
       setMyWord(null);
       setFeedback(null);
+      setWordNotice(null);
     }
+    // An error message belongs to the moment it happened; it does not follow into the next phase.
+    if (prevPhase.current && prevPhase.current !== phase) setError(null);
     prevPhase.current = phase;
     // Put the cursor in the guess box as soon as guessing opens.
     if (phase === "revealing") guessInput.current?.focus();
@@ -204,6 +223,7 @@ export default function RoomPage() {
     const w = word.trim();
     if (!w) return;
     setMyWord(w);
+    setWordNotice(null);
     socket.emit("round:pickWord", { word: w });
   };
 
@@ -270,6 +290,7 @@ export default function RoomPage() {
     const matchPick = (
       <MatchPick
         {...{ state, playerId, myWord, suggestions, loadingWords, customWord, setCustomWord, suggest }}
+        notice={wordNotice}
         autoFocus={!isMobile}
         pick={(w) => {
           pick(w);
@@ -318,7 +339,7 @@ export default function RoomPage() {
       <>
       <MobileRoom
         {...{ state, playerId, me, opponent, isHost, hostName, joinUrl, baseUrl, canStart, waitingForOpponent, error, muted }}
-        {...{ myWord, suggestions, loadingWords, customWord, setCustomWord, suggest, pick }}
+        {...{ myWord, suggestions, loadingWords, customWord, setCustomWord, suggest, pick, wordNotice }}
         {...{ myTarget, myOwn, roundOpen, canGuess, guessesLeft, guessesMax, iWon, resultText, guess, setGuess, submitGuess, playJoker }}
         feedback={feedbackText}
         toggleMute={() => {
@@ -435,6 +456,7 @@ export default function RoomPage() {
                   Seç
                 </button>
               </div>
+              {wordNotice && <p className="error-text">{wordNotice}</p>}
               {me?.hasPickedWord && myWord && (
                 <p className="disp">
                   Kelimen: {myWord} <span className="muted">(değiştirebilirsin)</span>
@@ -515,7 +537,7 @@ export default function RoomPage() {
     );
   }
 
-  const lastLog = error ?? state.log.at(-1) ?? null;
+  const lastLog = error ?? wordNotice ?? state.log.at(-1) ?? null;
 
   return (
     <>

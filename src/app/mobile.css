@@ -52,6 +52,11 @@
 .m-qr img { width: min(240px, 64vw); height: auto; border: 3px solid var(--ink); border-radius: 14px; background: #fff; display: block; }
 .m-invite .code-tiles .tile { width: 40px; height: 48px; font-size: 26px; }
 
+/* keyboard open while typing your word: only the word card, right under the header */
+.m-lobby.kb .m-scroll > :not(.m-word), .m-lobby.kb .m-dock, .m-lobby.kb .m-word .m-sub { display: none; }
+.m-lobby.kb .m-scroll { padding-top: 2px; }
+.m-lobby.kb .m-word { padding: 12px; gap: 8px; }
+
 .m-dock { flex: none; display: flex; flex-direction: column; gap: 6px; padding-top: 2px; }
 .m-dock .btn { height: 54px; font-size: 20px; }
 .m-status { font-size: 13px; text-align: center; color: var(--on-bg); opacity: 0.85; min-height: 16px; }

@@ -17,6 +17,7 @@ export function MatchPick({
   setCustomWord,
   suggest,
   pick,
+  notice,
   autoFocus = true,
 }: {
   state: RoomState;
@@ -28,6 +29,8 @@ export function MatchPick({
   setCustomWord: (v: string) => void;
   suggest: () => void;
   pick: (w: string) => void;
+  /** My last word could not be drawn: say so above the field. */
+  notice?: string | null;
   /** Off on phones: focusing by itself would open the keyboard over the suggestions. */
   autoFocus?: boolean;
 }) {
@@ -64,6 +67,7 @@ export function MatchPick({
 
       {!intro && (
         <div className="chunk card peach pick-card">
+          {notice && <p className="error-text">{notice}</p>}
           <button className="btn white" onClick={suggest} disabled={loadingWords}>
             {loadingWords ? "Öneriliyor…" : suggestions.length ? "Başka öner" : "3 kelime öner"}
           </button>

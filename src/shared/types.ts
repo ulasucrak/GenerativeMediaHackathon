@@ -196,7 +196,14 @@ export interface ClientToServerEvents {
   "match:lock": (p: { word: string }) => void;
 }
 
+/** Why a word could not be used: not suitable for the game, or the drawing failed. */
+export type WordProblem = "unsuitable" | "failed";
+
 export interface ServerToClientEvents {
   "room:state": (s: RoomState) => void;
+  /** Only to the player who picked it: the word can't be drawn, pick another one. */
+  "round:wordRejected": (p: { word: string; reason: WordProblem }) => void;
+  /** Only to the owner: the round had already started, so the word was swapped for this one. */
+  "round:wordReplaced": (p: { word: string; reason: WordProblem }) => void;
   "room:error": (msg: string) => void;
 }

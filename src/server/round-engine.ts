@@ -11,7 +11,7 @@
  */
 import { nanoid } from "nanoid";
 import { DEFAULT_SETTINGS, EXTRA_TIME_MS, JOKERS, type GameSettings, type JokerStatus } from "../shared/types";
-import type { BoardPublic, GameMode, GuessPublic, GuessResult, JokerType, RoundPhase } from "../shared/types";
+import type { BoardPublic, GameMode, GuessPublic, GuessResult, JokerType, RoundPhase, WordProblem } from "../shared/types";
 import * as falApi from "./fal";
 import { DrawingJob } from "./drawing-job";
 
@@ -44,6 +44,9 @@ interface Board {
   revealedCount: number;
   guesses: GuessPublic[];
   solvedBy: string[]; // party mode: several players can solve
+  /** How many times this board's word was swapped because it could not be drawn. */
+  replaced: number;
+  replacing: boolean;
   hintText?: string;
   audioUrl?: string;
 }
@@ -52,7 +55,14 @@ export interface RoundCallbacks {
   onChange: () => void;
   onLog: (line: string) => void;
   onScore: (playerId: string, points: number) => void;
+  /** A board's word could not be drawn and was swapped for another one (tell the owner). */
+  onWordReplaced?: (ownerId: string | "ai", word: string, reason: WordProblem) => void;
 }
+
+/** A word that can't be drawn is swapped at most this many times per board, then the round is called off. */
+const MAX_WORD_REPLACEMENTS = 2;
+/** Used when even the word suggester is unavailable. */
+const SAFE_WORDS = ["kedi", "ev", "araba", "balık", "ağaç", "şemsiye", "bisiklet", "güneş", "gemi", "çiçek"];
 
 /** A guess must be this many points away from the previous one to count as warmer/colder. */
 const HEAT_TREND_MARGIN = 5;
@@ -104,13 +114,13 @@ export class RoundEngine {
       ownerId: s.ownerId,
       word: s.word,
       guesserIds: s.guesserIds,
-      job:
-        s.job && !s.job.error && s.job.stageCount === this.settings.stages
-          ? s.job
-          : new DrawingJob(s.word, this.settings.stages),
+      // A pre-started job that already failed is kept: start() swaps the word.
+      job: s.job && s.job.stageCount === this.settings.stages ? s.job : new DrawingJob(s.word, this.settings.stages),
       revealedCount: 0,
       guesses: [],
       solvedBy: [],
+      replaced: 0,
+      replacing: false,
     }));
   }
 
@@ -118,15 +128,8 @@ export class RoundEngine {
   async start(): Promise<void> {
     this.phase = "generating";
     for (const b of this.boards) {
-      this.unsubscribers.push(
-        b.job.onUpdate(() => {
-          if (b.job.error && this.phase !== "finished") {
-            this.cb.onLog(`Çizim hatası: ${b.job.error}`);
-            // A board that can't be drawn would stall the synced reveal.
-            this.finish();
-          } else this.cb.onChange();
-        }),
-      );
+      this.watch(b);
+      if (b.job.error) void this.replaceWord(b);
     }
     this.cb.onChange();
     // Wait for stage 1 everywhere, then a little longer for a buffer of START_BUFFER
@@ -146,6 +149,56 @@ export class RoundEngine {
     if (this.disposed || (this.phase as RoundPhase) === "finished") return;
     this.phase = "revealing";
     this.revealNext();
+  }
+
+  /** Follow a board's drawing job; a failed job gets its word swapped instead of breaking the round. */
+  private watch(b: Board): void {
+    const job = b.job;
+    this.unsubscribers.push(
+      job.onUpdate(() => {
+        if (b.job !== job || this.disposed) return; // an old, replaced job
+        if (job.error && this.phase !== "finished") void this.replaceWord(b);
+        else this.cb.onChange();
+      }),
+    );
+  }
+
+  /**
+   * The word of this board can't be drawn (the planner refused it, or the drawing
+   * failed). Before the reveal starts we swap it for a suggested word and tell the
+   * owner, so the round and the match go on. Later than that, or after too many
+   * tries, the round ends with a plain message. The raw error never reaches players.
+   */
+  private async replaceWord(b: Board): Promise<void> {
+    if (b.replacing || this.disposed || this.phase === "finished") return;
+    const reason: WordProblem = b.job.errorKind ?? "failed";
+    if (this.phase !== "generating" || b.replaced >= MAX_WORD_REPLACEMENTS) {
+      this.cb.onLog("Çizim hazırlanamadı, bu tur iptal edildi.");
+      this.finish();
+      return;
+    }
+    b.replacing = true;
+    b.replaced++;
+    this.cb.onLog(reason === "unsuitable" ? "Seçilen kelime bu oyun için uygun değil, yerine yeni bir kelime seçiliyor…" : "Kelime çizilemedi, yerine yeni bir kelime seçiliyor…");
+    const taken = new Set(this.boards.map((x) => normalizeGuess(x.word)));
+    let word = "";
+    try {
+      word = (await falApi.suggestWords(3)).find((w) => !taken.has(normalizeGuess(w))) ?? "";
+    } catch (err) {
+      console.warn("[round] word suggestion failed:", (err as Error).message);
+    }
+    if (!word) {
+      const free = SAFE_WORDS.filter((w) => !taken.has(normalizeGuess(w)));
+      word = free[Math.floor(Math.random() * free.length)];
+    }
+    b.replacing = false;
+    if (this.disposed || (this.phase as RoundPhase) === "finished") return;
+    b.job.cancel();
+    b.word = word;
+    b.job = new DrawingJob(word, this.settings.stages);
+    this.watch(b);
+    this.cb.onWordReplaced?.(b.ownerId, word, reason);
+    this.cb.onLog("Yeni kelime seçildi, çizim hazırlanıyor.");
   }
 
   /** True if, starting now, every later stage of this job should be ready before its reveal. */
@@ -327,7 +380,7 @@ export class RoundEngine {
     } catch (err) {
       console.warn(`[joker] ${joker}:`, (err as Error).message);
       st[joker] = "failed";
-      this.cb.onLog(`${label} çalışmadı: ${(err as Error).message}`);
+      this.cb.onLog(`${label} şu an çalışmadı.`);
     }
   }
 

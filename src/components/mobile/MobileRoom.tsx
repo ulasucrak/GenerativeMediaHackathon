@@ -29,6 +29,8 @@ export interface MobileRoomProps {
   setCustomWord: (v: string) => void;
   suggest: () => void;
   pick: (w: string) => void;
+  /** My word could not be drawn (rejected or swapped). */
+  wordNotice: string | null;
   // round
   myTarget: BoardPublic | undefined;
   myOwn: BoardPublic | undefined;
@@ -60,5 +62,5 @@ export function MobilePick({ children }: { children: React.ReactNode }) {
 export function MobileRoom(props: MobileRoomProps) {
   const keyboard = useVisualViewport();
   const inRound = ["generating", "revealing", "finished"].includes(props.state.phase);
-  return inRound ? <MobileRound {...props} keyboard={keyboard} /> : <MobileLobby {...props} />;
+  return inRound ? <MobileRound {...props} keyboard={keyboard} /> : <MobileLobby {...props} keyboard={keyboard} />;
 }

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { IconCrown } from "@/components/Icons";
 import { QrCode } from "@/components/QrCode";
@@ -7,8 +7,13 @@ import type { MobileRoomProps } from "./MobileRoom";
 import { MuteButton } from "./MobileTop";
 
 /** Phone lobby: players, word pick and the start button always in reach at the bottom. */
-export function MobileLobby(p: MobileRoomProps) {
+export function MobileLobby(p: MobileRoomProps & { keyboard: boolean }) {
   const { state, playerId, me } = p;
+  const wordInput = useRef<HTMLInputElement>(null);
+  // Keyboard open: only the word card is shown (see .m-lobby.kb), keep its field in view.
+  useEffect(() => {
+    if (p.keyboard && document.activeElement === wordInput.current) wordInput.current?.scrollIntoView({ block: "center" });
+  }, [p.keyboard]);
   const duel = state.mode === "duel";
   const picked = !!(me?.hasPickedWord && p.myWord);
   const [changing, setChanging] = useState(false);
@@ -40,7 +45,7 @@ export function MobileLobby(p: MobileRoomProps) {
       : (p.error ?? state.log.at(-1) ?? "Herkes hazır!");
 
   return (
-    <div className="m-screen m-lobby">
+    <div className={`m-screen m-lobby${p.keyboard ? " kb" : ""}`}>
       <header className="m-top">
         <span className="logo-sm m-logo">Çizgi Düellosu</span>
         <span className="pill m-pill">Oda {state.code}</span>
@@ -78,7 +83,7 @@ export function MobileLobby(p: MobileRoomProps) {
         </section>
 
         {duel ? (
-          <section className="chunk m-card peach">
+          <section className="chunk m-card peach m-word">
             <div className="m-card-head">
               <h3>Kelimen</h3>
               {picked && !changing && (
@@ -95,6 +100,7 @@ export function MobileLobby(p: MobileRoomProps) {
             ) : (
               <p className="m-sub">Rakibin, AI&apos;ın bu kelimeden çizdiği resmi tahmin edecek.</p>
             )}
+            {p.wordNotice && <p className="error-text">{p.wordNotice}</p>}
             {showPicker && (
               <>
                 <div className="m-suggest">
@@ -115,6 +121,7 @@ export function MobileLobby(p: MobileRoomProps) {
                   }}
                 >
                   <input
+                    ref={wordInput}
                     className="input grow"
                     value={p.customWord}
                     onChange={(e) => p.setCustomWord(e.target.value)}
@@ -122,6 +129,13 @@ export function MobileLobby(p: MobileRoomProps) {
                     maxLength={40}
                     enterKeyHint="done"
                     autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    // The keyboard takes a moment to open; then bring the field into the visible part.
+                    onFocus={(e) => {
+                      const el = e.currentTarget;
+                      setTimeout(() => el.scrollIntoView({ block: "center" }), 350);
+                    }}
                   />
                   <button className="btn white" type="submit">
                     Seç
