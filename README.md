@@ -89,14 +89,18 @@ npm test                                   # çevrimdışı testler (koruma + ta
 npm run test:live-guard -- kedi bisiklet   # gerçek fal ile, .logs/guard-test/ altına kareleri yazar
 ```
 
-## Zamanlama
+## Üretim düzeni ("önce bitmiş çizim")
 
-Adımlar sıralı üretilir (her biri bir öncekini düzenler, adım başı ~15-20 sn). Bu yüzden:
+1. LLM kelime için tek bir simge ve parça sırasını planlar (~2,5 sn).
+2. Görsel model bitmiş resmi tek seferde çizer (~15-20 sn).
+3. Önceki adımların hepsi paralel üretilir: bitmiş resimden sonraki parçalar silinir (`eraseParts`).
+4. `stage-builder.ts` her adımı bitmiş resmin kendi piksellerinden kurar ve her adımı bir sonrakinin alt kümesi yapar. Çizgiler adımlar arasında asla değişmez; modelin silerken uydurduğu çizgiler atılır.
 
-- Çizim, kelime seçildiği anda arka planda başlar.
-- Tur, her tahtada en az `START_BUFFER` (varsayılan 2) parça hazır olunca açılır (en fazla 20 sn bekler).
-- Adım süresi `REVEAL_INTERVAL_MS`'den kısa olmaz; sonraki parça daha geç hazır olacaksa geri sayım ölçülen üretim süresine göre uzar, sıfırda takılı kalmaz.
-- Her kelimenin planı ve kareleri `.logs/frames/` altına kaydedilir (`SAVE_FRAMES=0` ile kapatılır).
+Tur, her tahtada tüm adımlar hazır olunca açılır (`START_BUFFER`, varsayılan hepsi). Sonrasında adım geçişleri hiç beklemez. Çizim, kelime seçildiği anda başlar.
+
+```bash
+npx tsx scripts/pipeline-report.ts uçak gitar kaplumbağa şemsiye   # canlı üretim raporu verisi (.logs/pipeline-report.json)
+```
 
 ## Tahmin kuralları ve jokerler
 

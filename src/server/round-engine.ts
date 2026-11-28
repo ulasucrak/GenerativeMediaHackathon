@@ -18,7 +18,9 @@ import { DrawingJob } from "./drawing-job";
 export const REVEAL_INTERVAL_MS = Number(process.env.REVEAL_INTERVAL_MS ?? 8000);
 export const STAGES_PER_WORD = Number(process.env.STAGES_PER_WORD ?? 5);
 /** Stages each board should have ready before the reveal starts (keeps a buffer ahead). */
-export const START_BUFFER = Number(process.env.START_BUFFER ?? 2);
+// Default: wait for every stage. With the "final first" pipeline all stages arrive
+// together, and after that step transitions never wait on generation.
+export const START_BUFFER = Number(process.env.START_BUFFER ?? 99);
 /** Never hold the start longer than this once stage 1 is ready, ms. */
 const START_BUFFER_MAX_WAIT_MS = 20000;
 
@@ -312,6 +314,7 @@ export class RoundEngine {
       revealedCount: b.revealedCount,
       totalStages: b.job.stages.length || STAGES_PER_WORD,
       readyCount: b.job.readyCount,
+      genStatus: b.job.status,
       wordPattern: b.word.trim().split(/\s+/).map((w) => [...w].length),
       guesses: b.guesses,
       word: finished ? b.word : undefined,

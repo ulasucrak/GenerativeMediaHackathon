@@ -153,6 +153,39 @@ async function edit(imageUrl: string, prompt: string, model = models.edit): Prom
   return data.images[0].url;
 }
 
+/* ------------------- "final first" pipeline (drawing-job.ts) ------------------- */
+
+/** Draw the finished picture with every planned part, in one go. */
+export async function drawFinal(plan: DrawingPlan): Promise<string> {
+  if (MOCK_MODE) {
+    await new Promise((r) => setTimeout(r, Number(process.env.MOCK_STEP_MS ?? 0)));
+    return mockImage(plan.subject, plan.parts.length);
+  }
+  const parts = plan.parts.map((p, i) => `${i + 1}. ${p}`).join("\n");
+  return edit(
+    await getBlankCanvas(),
+    `On this blank white paper, draw ${plan.depiction || plan.subject}. It must contain exactly these elements, each where it belongs on the object:\n${parts}\nCentred, filling about 70% of the paper. ${STYLE}`,
+  );
+}
+
+/**
+ * Erase the given parts from the finished picture, keeping every other line
+ * exactly. Runs in parallel for every step; stage-builder.ts then keeps only
+ * pixels that exist in the finished picture.
+ */
+export async function eraseParts(finalUrl: string, remove: string[], keep: string[], strict = false): Promise<string> {
+  if (MOCK_MODE) {
+    await new Promise((r) => setTimeout(r, Number(process.env.MOCK_STEP_MS ?? 0)));
+    return finalUrl;
+  }
+  const prompt =
+    `Erase these elements completely from the drawing, leaving plain white paper where they were: ${remove.join("; ")}.` +
+    ` Keep these elements exactly as they are, same position, size and line thickness: ${keep.join("; ")}.` +
+    ` Do not add, move or redraw anything. Plain white background, black lines only.` +
+    (strict ? " IMPORTANT: only remove lines; the remaining lines must stay pixel-identical." : "");
+  return edit(finalUrl, prompt);
+}
+
 /** First stage: draw the first part on a blank white canvas. */
 export async function drawFirstStage(part: string, plan?: DrawingPlan): Promise<string> {
   if (MOCK_MODE) {
@@ -300,6 +333,10 @@ export async function addPartGuarded(
 const score = (r: GuardReport) => r.preserved + (r.added > 0 ? 0.01 : 0);
 
 /** Upload a PNG to fal storage (live) or inline it as a data URL (tests / mock). */
+export async function storePng(png: Buffer): Promise<string> {
+  return storeImage(png);
+}
+
 async function storeImage(png: Buffer): Promise<string> {
   if (MOCK_MODE) return `data:image/png;base64,${png.toString("base64")}`;
   return fal.storage.upload(new Blob([new Uint8Array(png)], { type: "image/png" }));

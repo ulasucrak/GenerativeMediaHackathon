@@ -92,6 +92,8 @@ export interface BoardPublic {
   totalStages: number;
   /** Stages generated so far (for the "drawing…" progress; images stay hidden). */
   readyCount: number;
+  /** What the generator is doing right now (shown while waiting). */
+  genStatus: string;
   /** Letters per word of the secret, e.g. "deniz feneri" -> [5, 6]. Drives the letter tiles. */
   wordPattern: number[];
   /** Wrong guesses so far, oldest first (capped). */

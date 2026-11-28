@@ -55,7 +55,7 @@ export function Lane({ board, color, player, isMe, role, knownWord, guessesLabel
           {current?.imageUrl ? (
             <img src={current.imageUrl} alt="AI çizimi" />
           ) : (
-            <DrawingLoader ready={board.readyCount} total={board.totalStages} />
+            <DrawingLoader ready={board.readyCount} total={board.totalStages} label={board.genStatus} />
           )}
         </div>
         <div className="pips">

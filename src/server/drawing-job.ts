@@ -12,6 +12,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import type { DrawingStage } from "../shared/types";
 import * as falApi from "./fal";
 import { fetchImage } from "./stroke-guard";
+import { buildStages, keptShare } from "./stage-builder";
 
 const SAVE_FRAMES = process.env.SAVE_FRAMES !== "0" && !falApi.MOCK_MODE;
 /** Rough guess before we've measured anything, ms. */
@@ -22,6 +23,8 @@ export class DrawingJob {
   error: string | null = null;
   done = false;
   plan: falApi.DrawingPlan | null = null;
+  /** Human-readable generator state for the waiting screen. */
+  status = "Kelime planlanıyor…";
   private cancelled = false;
   private listeners = new Set<() => void>();
   private startedAt = Date.now();
@@ -74,50 +77,97 @@ export class DrawingJob {
     console.log(`[drawing-job] "${this.word}" ${msg}`);
   }
 
+  /** Timings and attempts for the generation report. */
+  timeline: JobTimeline = { word: "", startedAt: 0, steps: [] };
+
   private async run(): Promise<void> {
+    const t0 = Date.now();
+    this.timeline = { word: this.word, startedAt: t0, steps: [] };
     const dir = `.logs/frames/${new Date().toISOString().replace(/[:.]/g, "-")}-${this.word.replace(/\s+/g, "-")}`;
+    const rel = () => Date.now() - t0;
     try {
+      // 1. Plan: one iconic depiction + parts ordered least → most revealing.
       this.plan = await falApi.planDrawing(this.word, this.stageCount);
       if (this.cancelled) return;
-      this.log(`plan ${((Date.now() - this.startedAt) / 1000).toFixed(1)}s: ${this.plan.depiction} | ${this.plan.parts.join(" → ")}`);
+      this.timeline.planMs = rel();
+      this.log(`plan ${(rel() / 1000).toFixed(1)}s: ${this.plan.depiction} | ${this.plan.parts.join(" → ")}`);
       this.stages = this.plan.parts.map((partLabel, index) => ({ index, partLabel, imageUrl: null }));
-      if (SAVE_FRAMES) {
-        await mkdir(dir, { recursive: true });
-        await writeFile(`${dir}/plan.json`, JSON.stringify(this.plan, null, 2));
-      }
+      this.status = "Bitmiş çizim hazırlanıyor…";
       this.emit();
 
-      let prevUrl: string | null = null;
-      let prevBuf: Buffer | undefined;
-      // A part the model couldn't add is carried into the next step, so later parts
-      // still have what they attach to (e.g. no headstock without a neck).
-      let carried: string | null = null;
-      for (const stage of this.stages) {
-        if (this.cancelled) return;
-        this.stepStartedAt = Date.now();
-        if (!prevUrl) {
-          stage.imageUrl = await falApi.drawFirstStage(stage.partLabel, this.plan);
-          prevBuf = SAVE_FRAMES ? await fetchImage(stage.imageUrl) : undefined;
-        } else {
-          const part: string = carried ? `${carried}; and ${stage.partLabel}` : stage.partLabel;
-          const res = await falApi.addPart(prevUrl, part, stage.index + 1, {
-            plan: this.plan,
-            total: this.stages.length,
-            prevBuffer: prevBuf,
-          });
-          stage.imageUrl = res.url;
-          prevBuf = res.buffer;
-          carried = res.skipped && stage.index < this.stages.length - 1 ? part : null;
-          if (res.skipped) this.log(`step ${stage.index + 1} kept previous frame (model kept redrawing), carrying the part forward`);
-        }
-        const ms = Date.now() - this.stepStartedAt;
-        this.stepDurations.push(ms);
-        this.log(`step ${stage.index + 1}/${this.stages.length} ${(ms / 1000).toFixed(1)}s: ${stage.partLabel}`);
-        if (SAVE_FRAMES && prevBuf) await writeFile(`${dir}/step-${stage.index + 1}.png`, prevBuf).catch(() => {});
-        prevUrl = stage.imageUrl;
-        this.emit();
+      if (falApi.MOCK_MODE) return await this.runMock();
+
+      // 2. The finished picture, in one call.
+      const finalStart = rel();
+      const finalUrl = await falApi.drawFinal(this.plan);
+      const finalBuf = await fetchImage(finalUrl);
+      if (this.cancelled) return;
+      this.timeline.final = { startMs: finalStart, endMs: rel(), url: finalUrl };
+      this.log(`final ${((rel() - finalStart) / 1000).toFixed(1)}s`);
+      this.status = "Adımlara bölünüyor…";
+      this.emit();
+
+      // 3. Every earlier step in parallel: erase the parts that come later.
+      const parts = this.plan.parts;
+      const n = parts.length;
+      const erased = await Promise.all(
+        Array.from({ length: n - 1 }, async (_, k) => {
+          const start = rel();
+          const remove = parts.slice(k + 1);
+          const keep = parts.slice(0, k + 1);
+          const attempts: { url: string; kept: number; ms: number }[] = [];
+          let buf: Buffer | null = null;
+          for (const strict of [false, true]) {
+            if (this.cancelled) return null;
+            const s0 = rel();
+            try {
+              const url = await falApi.eraseParts(finalUrl, remove, keep, strict);
+              const b = await fetchImage(url);
+              const kept = await keptShare(finalBuf, b);
+              attempts.push({ url, kept, ms: rel() - s0 });
+              // Must remove something and keep something; otherwise try once more.
+              if (kept > 0.02 && kept < 0.97) {
+                buf = b;
+                break;
+              }
+              buf ??= kept > 0.02 ? b : null;
+            } catch (err) {
+              console.warn(`[drawing-job] "${this.word}" erase ${k + 1} failed:`, (err as Error).message);
+            }
+          }
+          this.timeline.steps[k] = { index: k, part: parts[k], startMs: start, endMs: rel(), attempts };
+          return buf;
+        }),
+      );
+      if (this.cancelled) return;
+
+      // 4. Nested stages from the finished picture's own pixels, uploaded in parallel.
+      const buildStart = rel();
+      const { pngs, stats } = await buildStages(finalBuf, erased);
+      const urls = await Promise.all(pngs.map((png, k) => (k === n - 1 ? Promise.resolve(finalUrl) : falApi.storePng(png))));
+      if (this.cancelled) return;
+      this.timeline.steps[n - 1] = { index: n - 1, part: parts[n - 1], startMs: finalStart, endMs: this.timeline.final.endMs, attempts: [] };
+      this.timeline.buildMs = rel() - buildStart;
+      urls.forEach((url, k) => {
+        this.stages[k].imageUrl = url;
+        this.timeline.steps[k].url = url;
+        this.timeline.steps[k].inkShare = stats[k].inkShare;
+      });
+      this.timeline.readyMs = rel();
+      this.status = "Hazır";
+      this.stepDurations = [rel()]; // whole batch arrives together
+      this.log(`all ${n} stages ready in ${(rel() / 1000).toFixed(1)}s (ink: ${stats.map((x) => Math.round(x.inkShare * 100) + "%").join(" ")})`);
+      if (SAVE_FRAMES) {
+        await mkdir(dir, { recursive: true });
+        await Promise.all([
+          writeFile(`${dir}/plan.json`, JSON.stringify(this.plan, null, 2)),
+          writeFile(`${dir}/timeline.json`, JSON.stringify(this.timeline, null, 2)),
+          ...pngs.map((png, k) => writeFile(`${dir}/step-${k + 1}.png`, png)),
+        ]).catch(() => {});
       }
-      this.log(`done in ${((Date.now() - this.startedAt) / 1000).toFixed(1)}s`);
+      jobTimelines.push(this.timeline);
+      if (jobTimelines.length > 50) jobTimelines.shift();
+      this.emit();
     } catch (err) {
       this.error = (err as Error).message;
       console.error(`[drawing-job] "${this.word}":`, err);
@@ -126,4 +176,27 @@ export class DrawingJob {
       this.emit();
     }
   }
+
+  private async runMock(): Promise<void> {
+    for (const stage of this.stages) {
+      if (this.cancelled) return;
+      stage.imageUrl = await falApi.drawFirstStage(stage.partLabel); // mock image + MOCK_STEP_MS delay
+      stage.imageUrl = stage.imageUrl.replace("MOCK step 1", `MOCK step ${stage.index + 1}`);
+    }
+    this.timeline.readyMs = Date.now() - this.timeline.startedAt;
+    this.emit();
+  }
 }
+
+export interface JobTimeline {
+  word: string;
+  startedAt: number;
+  planMs?: number;
+  final?: { startMs: number; endMs: number; url: string };
+  steps: { index: number; part: string; startMs: number; endMs: number; attempts: { url: string; kept: number; ms: number }[]; url?: string; inkShare?: number }[];
+  buildMs?: number;
+  readyMs?: number;
+}
+
+/** Recent job timelines (for the generation report). */
+export const jobTimelines: JobTimeline[] = [];
