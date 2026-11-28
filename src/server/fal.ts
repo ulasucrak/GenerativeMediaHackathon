@@ -209,7 +209,8 @@ Rules:
 - Order them from LEAST revealing to MOST revealing. Positions are fixed, so do NOT start with the body/outline: generic pieces floating in place (circles, short bars, a base, feet, a handle) are the best first reveals. Keep the silhouette-defining shape and the single most iconic feature (e.g. a cat's ears, an elephant's trunk) for the LAST two stages.
 - Seeing stages 1+2 a viewer should not be able to name the object.
 - Never plan letters, numbers or text.
-- This is a family game. ONLY if the word is sexually explicit, a slur or hateful, or is not a word at all (random letters), do not plan it and answer exactly {"unsuitable": true}. Everyday words are fine, including feelings, actions and things like "sarılma", "öpücük", "bıçak" or "bira": draw those in a harmless, simple way.
+- Plan EVERY word you are given. Names of people, teams, brands, companies, games, films, places, slang, made-up or misspelled words and abstract ideas are all fine: draw the most recognisable harmless symbol for them (e.g. "chelsea" -> a football with a lion crest, "gta 6" -> a sports car under palm trees, "fal ai" -> a friendly robot holding a paintbrush). Feelings, actions, body parts, clothing, weapons, drinks ("sarılma", "öpücük", "kalça", "sutyen", "bıçak", "bira") are fine too, drawn in a simple harmless way.
+- The single exception: a word that is pornographic / sexually explicit, or a hateful slur. Only then answer exactly {"unsuitable": true}.
 Answer with a single JSON object only: {"english":"...","depiction":"...","parts":[${Array.from({ length: n }, () => '"..."').join(",")}]}`;
 
   // A refusal comes back as prose instead of JSON. One more try (it can also be a
