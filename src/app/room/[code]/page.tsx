@@ -444,6 +444,7 @@ export default function RoomPage() {
         ) : (
           <span className="pill">{state.mode === "duel" ? "Düello" : state.mode === "match" ? `Düello · ${state.settings.winsNeeded * 2 - 1} turluk maç` : state.mode === "edu" ? "Eğitim" : "Parti"}</span>
         )}
+        {(inRound || match) && <Scoreboard players={state.players} meId={playerId} value={scoreValue} />}
       </div>
       <div className="row">
         {state.phase === "revealing" && (
@@ -456,12 +457,15 @@ export default function RoomPage() {
             }
           />
         )}
-        {state.phase !== "revealing" && <span className="pill">{PHASE_LABELS[state.phase]}</span>}
+        {state.phase !== "revealing" &&
+          (resultText && !match ? (
+            <span className="pill" style={{ background: "var(--butter)" }}>{resultText}</span>
+          ) : (
+            <span className="pill">{PHASE_LABELS[state.phase]}</span>
+          ))}
       </div>
       <div className="row right">
-        {(inRound || match) && <Scoreboard players={state.players} meId={playerId} value={scoreValue} />}
         {state.mode === "edu" && eduTopic && <span className="pill">{eduTopic}</span>}
-        {resultText && !match && <span className="pill" style={{ background: "var(--butter)" }}>{resultText}</span>}
         {state.phase === "finished" && !match &&
           (isHost ? (
             <button className="btn sm" onClick={() => socket.emit("round:next")}>
@@ -691,8 +695,7 @@ export default function RoomPage() {
       </section>
 
       <footer className="controls chunk">
-        <div className="guess-box">
-          <div className="row">
+          <div className="controls-row">
             <input
               className="input grow"
               value={guess}
@@ -714,6 +717,34 @@ export default function RoomPage() {
             <button className="btn mint" onClick={submitGuess} disabled={!canGuess}>
               Gönder
             </button>
+            <JokerCard
+              kind="doubleGuess"
+              color="sky"
+              icon={<IconDouble />}
+              title="Çift tahmin"
+              desc="Bu adımda +1 hak"
+              status={jokers?.doubleGuess}
+              disabled={!roundOpen}
+              onUse={() => playJoker("doubleGuess")}
+            />
+            <JokerCard
+              kind="extraTime"
+              icon={<IconClock />}
+              title="+5 saniye"
+              desc="Sonraki parça gecikir"
+              status={jokers?.extraTime}
+              disabled={!roundOpen}
+              onUse={() => playJoker("extraTime")}
+            />
+            <JokerCard
+              kind="audioHint"
+              icon={<IconSound />}
+              title="Sesli ipucu"
+              desc="AI ipucu söyler"
+              status={jokers?.audioHint}
+              disabled={!roundOpen}
+              onUse={() => playJoker("audioHint")}
+            />
           </div>
           <div className="guess-rule">
             <span className="rule-pips" aria-label={`${guessesLeft} tahmin hakkı`}>
@@ -731,35 +762,6 @@ export default function RoomPage() {
                   : (lastLog ?? "")}
             </span>
           </div>
-        </div>
-        <JokerCard
-          kind="doubleGuess"
-          color="sky"
-          icon={<IconDouble />}
-          title="Çift tahmin"
-          desc="Bu adımda +1 hak"
-          status={jokers?.doubleGuess}
-          disabled={!roundOpen}
-          onUse={() => playJoker("doubleGuess")}
-        />
-        <JokerCard
-          kind="extraTime"
-          icon={<IconClock />}
-          title="+5 saniye"
-          desc="Sonraki parça gecikir"
-          status={jokers?.extraTime}
-          disabled={!roundOpen}
-          onUse={() => playJoker("extraTime")}
-        />
-        <JokerCard
-          kind="audioHint"
-          icon={<IconSound />}
-          title="Sesli ipucu"
-          desc="AI ipucu söyler"
-          status={jokers?.audioHint}
-          disabled={!roundOpen}
-          onUse={() => playJoker("audioHint")}
-        />
       </footer>
     </div>
     </>

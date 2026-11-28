@@ -162,15 +162,16 @@ p { margin: 0; }
 .pip { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); background: var(--paper); }
 .pip.on { background: var(--ink); }
 .pips .label { margin-left: auto; font-family: var(--disp); font-weight: 600; }
-.win-layer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.win-layer { position: absolute; top: 34px; right: 14px; pointer-events: none; }
 .badge-win {
-  font-family: var(--disp); font-weight: 700; font-size: clamp(28px, 6vh, 56px); color: var(--ink);
-  background: var(--butter); border: 3px solid var(--ink); border-radius: 18px; box-shadow: 0 6px 0 var(--ink);
-  padding: 6px 22px; transform: rotate(-4deg); animation: popTilt 350ms cubic-bezier(.3,1.6,.5,1);
+  font-family: var(--disp); font-weight: 700; font-size: clamp(20px, 3.2vh, 30px); color: var(--ink);
+  background: var(--butter); border: 3px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 0 var(--ink);
+  padding: 2px 14px; transform: rotate(4deg); animation: popTilt 350ms cubic-bezier(.3,1.6,.5,1);
 }
 
 /* letter tiles */
-.tiles { display: flex; justify-content: center; gap: clamp(3px, 0.6vh, 6px); flex-wrap: nowrap; overflow: hidden; }
+.tiles { display: flex; justify-content: center; align-items: center; gap: clamp(3px, 0.6vh, 6px); flex-wrap: nowrap; overflow: hidden; }
+.lane .tiles { height: 46px; }
 .tile-gap { width: clamp(8px, 1.4vh, 14px); }
 .tile {
   width: clamp(24px, 4.2vh, 38px); height: clamp(28px, 4.8vh, 44px);
@@ -182,7 +183,7 @@ p { margin: 0; }
 .tile.dim { color: #8f88a3; }
 
 /* guess chips: one line, newest on the right, old ones fall off */
-.chips { display: flex; gap: 6px; align-items: center; justify-content: flex-end; overflow: hidden; min-height: 32px; }
+.chips { display: flex; gap: 6px; align-items: center; justify-content: flex-end; overflow: hidden; height: 40px; flex: none; }
 .chips .who { font-size: 13px; color: var(--muted); margin-right: auto; white-space: nowrap; flex: none; }
 .chip {
   flex: none; font-family: var(--disp); font-weight: 600; font-size: 15px; color: var(--ink);
@@ -197,8 +198,11 @@ p { margin: 0; }
 .chip-heat { margin-left: 6px; font-family: var(--ui); font-weight: 700; font-size: 12px; }
 
 /* bottom controls */
-.controls { display: flex; gap: 12px; align-items: center; padding: 12px; }
-.controls .input { flex: 1; }
+.controls { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+/* Input, send and the jokers sit on one line, all the same height. */
+.controls-row { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.controls-row .input { flex: 1; }
+.controls-row .input, .controls-row .btn, .controls-row .joker { height: 58px; }
 .joker {
   height: 50px; padding: 0 14px; display: inline-flex; align-items: center; gap: 8px;
   font-family: var(--disp); font-weight: 600; font-size: 15px; color: var(--ink);
@@ -264,7 +268,7 @@ p { margin: 0; }
   background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; padding: 4px 8px;
   font-family: var(--disp); font-weight: 600; font-size: 15px; color: var(--ink);
 }
-.hint-bubble button { flex: none; height: 30px; padding: 0 10px; font-size: 14px; border-radius: 10px; box-shadow: 0 3px 0 var(--ink); }
+.hint-bubble button, .hint-bubble .btn.sm { flex: none; height: 30px; padding: 0 10px; font-size: 14px; border-radius: 10px; box-shadow: 0 3px 0 var(--ink); }
 .pad-tag {
   position: absolute; top: 28px; right: 8px; font-family: var(--disp); font-weight: 600; font-size: 13px; color: var(--ink);
   background: var(--lilac); border: 2px solid var(--ink); border-radius: 999px; padding: 2px 10px;
