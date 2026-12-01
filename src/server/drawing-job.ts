@@ -199,7 +199,8 @@ export class DrawingJob {
     } catch (err) {
       if (this.cancelled) return;
       this.error = (err as Error).message;
-      this.errorKind = err instanceof falApi.UnsuitableWordError ? "unsuitable" : "failed";
+      this.errorKind =
+        err instanceof falApi.UnsuitableWordError ? "unsuitable" : falApi.isServiceError(err) ? "service" : "failed";
       console.error(`[drawing-job] "${this.word}" ${this.errorKind}:`, (err as Error).message);
     } finally {
       this.done = true;
@@ -252,7 +253,14 @@ export class DrawingJob {
     if (early !== "late" && !(early instanceof Error)) drawn = early;
     else {
       this.log(early === "late" ? `main model late (> ${LAYER_HEDGE_MS / 1000}s), starting the fallback too` : `main model failed (${early.message}), using the fallback`);
-      drawn = await Promise.any([primary, attempt("fallback")]).catch(() => null);
+      let serviceDown: unknown = null;
+      drawn = await Promise.any([primary, attempt("fallback")]).catch((err: AggregateError) => {
+        // Both models refused because the service is unavailable (e.g. no credit): say so, not "can't draw this word".
+        const errs = err.errors ?? [];
+        if (errs.length && errs.every((x) => falApi.isServiceError(x))) serviceDown = errs[0];
+        return null;
+      });
+      if (serviceDown && !weak.length) throw serviceDown;
       // Nobody followed the color code well: use the best weak picture, its missing layers were filled by halving.
       drawn ??= weak.sort((a, b) => b.split.found - a.split.found)[0] ?? null;
     }

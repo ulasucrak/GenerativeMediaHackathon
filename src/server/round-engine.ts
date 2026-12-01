@@ -68,6 +68,8 @@ export interface RoundCallbacks {
 
 /** A word that can't be drawn is swapped at most this many times per board, then the round is called off. */
 const MAX_WORD_REPLACEMENTS = 2;
+/** Shown when the drawing service can't be reached (no credit, key refused, network). */
+export const SERVICE_DOWN_TEXT = "Çizim servisine şu an ulaşılamıyor, tur iptal edildi. Biraz sonra tekrar deneyin.";
 /** Used when even the word suggester is unavailable. */
 const SAFE_WORDS = ["kedi", "ev", "araba", "balık", "ağaç", "şemsiye", "bisiklet", "güneş", "gemi", "çiçek"];
 
@@ -181,6 +183,13 @@ export class RoundEngine {
   private async replaceWord(b: Board): Promise<void> {
     if (b.replacing || this.disposed || this.phase === "finished") return;
     const reason: WordProblem = b.job.errorKind ?? "failed";
+    // The drawing service itself is down (e.g. no credit left): another word would fail
+    // the same way, and swapping the player's word for a random one only confuses them.
+    if (reason === "service") {
+      this.cb.onLog(SERVICE_DOWN_TEXT);
+      this.finish();
+      return;
+    }
     if (this.phase !== "generating" || b.replaced >= MAX_WORD_REPLACEMENTS) {
       this.cb.onLog("Çizim hazırlanamadı, bu tur iptal edildi.");
       this.finish();

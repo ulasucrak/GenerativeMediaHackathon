@@ -219,8 +219,9 @@ export interface ClientToServerEvents {
   "room:leave": (ack: () => void) => void;
 }
 
-/** Why a word could not be used: not suitable for the game, or the drawing failed. */
-export type WordProblem = "unsuitable" | "failed";
+/** Why a word could not be used: not suitable for the game, the drawing failed, or the
+ *  drawing service itself is unavailable (no credit, key refused, network down). */
+export type WordProblem = "unsuitable" | "failed" | "service";
 
 export interface ServerToClientEvents {
   "room:state": (s: RoomState) => void;

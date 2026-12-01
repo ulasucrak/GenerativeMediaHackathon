@@ -104,7 +104,8 @@ export class Room {
       if (this.eduNext !== next) return;
       if (job.error) {
         // Couldn't be drawn: try another word of the same topic (twice at most).
-        if (tries < 2) this.eduPrepareNext(tries + 1);
+        // Not when the service is down: every word would fail the same way.
+        if (tries < 2 && job.errorKind !== "service") this.eduPrepareNext(tries + 1);
         else this.eduCancelNext();
         this.broadcast(this);
       } else if (job.readyCount > 0 && this.edu && !this.edu.nextReady) {

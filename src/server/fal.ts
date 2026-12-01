@@ -66,6 +66,20 @@ export class UnsuitableWordError extends Error {
 }
 
 /**
+ * True when the error comes from the drawing service being unavailable (no credit,
+ * key refused, rate limit, network) rather than from the word. Swapping the word
+ * would not help then: the next word fails the same way.
+ */
+export function isServiceError(err: unknown): boolean {
+  const e = err as { status?: number; message?: string; cause?: { code?: string } } | null;
+  if (!e) return false;
+  if (typeof e.status === "number" && [401, 402, 403, 429].includes(e.status)) return true;
+  if (typeof e.status === "number" && e.status >= 500) return true;
+  const msg = `${e.message ?? ""} ${e.cause?.code ?? ""}`;
+  return /forbidden|unauthori[sz]ed|exhausted balance|user is locked|fetch failed|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN/i.test(msg);
+}
+
+/**
  * LLM call with a second, identical request if the first is slow: the planner
  * usually answers in ~2 s but now and then takes 10-20 s. The first answer wins.
  */
@@ -196,8 +210,12 @@ async function edit(imageUrl: string, prompt: string, model = models.edit): Prom
 export async function planLayers(word: string, maxParts = 5): Promise<DrawingPlan> {
   const n = Math.min(maxParts, MAX_LAYERS);
   if (MOCK_MODE) {
+    // Tests: MOCK_PLAN_MS delays the answer like the real planner (~2 s).
+    await new Promise((r) => setTimeout(r, Number(process.env.MOCK_PLAN_MS ?? 0)));
     // Tests: MOCK_UNSUITABLE_WORDS="a,b" makes those words fail like a refused word would.
     if ((process.env.MOCK_UNSUITABLE_WORDS ?? "").split(",").includes(word)) throw new UnsuitableWordError(word, "mock");
+    // Tests: MOCK_SERVICE_DOWN_WORDS="a,b" fails like fal does when the account has no credit.
+    if ((process.env.MOCK_SERVICE_DOWN_WORDS ?? "").split(",").includes(word)) throw Object.assign(new Error("Forbidden"), { status: 403 });
     return { subject: word, depiction: "mock", parts: Array.from({ length: n }, (_, i) => `parça ${i + 1}`) };
   }
   const prompt = `Secret word: "${word}"`;

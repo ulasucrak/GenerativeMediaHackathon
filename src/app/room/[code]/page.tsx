@@ -82,7 +82,13 @@ export default function RoomPage() {
     const onRejected = ({ word, reason }: { word: string; reason: WordProblem }) => {
       setMyWord(null);
       setCustomWord("");
-      setWordNotice(reason === "unsuitable" ? `“${word}” bu oyun için uygun değil. Başka bir kelime seç.` : `“${word}” çizilemedi. Başka bir kelime seç.`);
+      setWordNotice(
+        reason === "unsuitable"
+          ? `“${word}” bu oyun için uygun değil. Başka bir kelime seç.`
+          : reason === "service"
+            ? "Çizim servisine şu an ulaşılamıyor. Biraz sonra kelimeni tekrar seç."
+            : `“${word}” çizilemedi. Başka bir kelime seç.`,
+      );
     };
     const onReplaced = ({ word, reason }: { word: string; reason: WordProblem }) => {
       setMyWord(word);
